@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:convert';
 import 'dart:io';
 
@@ -267,7 +268,7 @@ class VoiceService {
     return words;
   }
 
-  List<int> _wrapPcm16AsWav(
+  Uint8List _wrapPcm16AsWav(
     List<int> pcmBytes, {
     required int sampleRate,
     required int channels,
@@ -289,7 +290,7 @@ class VoiceService {
       ...ascii.encode('data'),
       ..._u32le(pcmBytes.length),
     ];
-    return [...header, ...pcmBytes];
+    return Uint8List.fromList([...header, ...pcmBytes]);
   }
 
   List<int> _u16le(int v) => [v & 0xFF, (v >> 8) & 0xFF];
