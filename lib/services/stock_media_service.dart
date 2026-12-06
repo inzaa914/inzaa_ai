@@ -22,8 +22,9 @@ class StockMediaService {
     final orient = format == VideoFormat.shortVertical ? 'portrait' : 'landscape';
     final candidates = <StockMediaAsset>[];
     for (final q in [...visualKeywords, 'ocean water', 'nature landscape', 'earth view'].take(4)) {
-      candidates.addAll(await _proxy(q, orient, usedUrls));
-      candidates.addAll(await _pixabay(q, usedUrls)); candidates.addAll(await _nasa(q, usedUrls));
+      candidates.addAll(await _pexels(q, orient, usedUrls));
+      candidates.addAll(await _pixabay(q, usedUrls));
+      candidates.addAll(await _nasa(q, usedUrls));
       candidates.addAll(await _openverse(q, usedUrls));
       candidates.addAll(await _wikimedia(q, usedUrls));
       if (candidates.length >= 6) break;
@@ -44,24 +45,39 @@ class StockMediaService {
     throw StateError('No free media downloaded for scene ${sceneIndex + 1}.');
   }
 
-  Future<List<StockMediaAsset>> _proxy(String q, String orient, Set<String> used) async {
+  Future<List<StockMediaAsset>> _pexels(String q, String orient, Set<String> used) async {
     final out = <StockMediaAsset>[];
-    for (final (name, base) in [
-      if (_pexelsProxy.isNotEmpty) ('Pexels', _pexelsProxy),
-      
-    ]) {
-      try {
-        final uri = Uri.parse(base).replace(queryParameters: {'q': q, 'type': 'video', 'orientation': orient});
-        final r = await _client.get(uri, headers: const {'User-Agent': _ua}).timeout(const Duration(seconds: 8));
-        if (r.statusCode != 200) continue;
-        for (final raw in ((jsonDecode(r.body) as Map)['items'] as List? ?? const [])) {
-          final u = (raw as Map)['url'] as String?;
-          if (u != null && !used.contains(u)) {
-            out.add(StockMediaAsset(provider: name, mediaType: StockMediaType.video, downloadUrl: u, license: '$name Free', attribution: '${raw['attribution'] ?? name}'));
-          }
+    if (_pexelsProxy.isEmpty) return out;
+    try {
+      final uri = Uri.parse(_pexelsProxy).replace(queryParameters: {'q': q, 'type': 'video', 'orientation': orient});
+      final r = await _client.get(uri, headers: const {'User-Agent': _ua}).timeout(const Duration(seconds: 8));
+      if (r.statusCode != 200) return out;
+      for (final raw in ((jsonDecode(r.body) as Map)['items'] as List? ?? const [])) {
+        final u = (raw as Map)['url'] as String?;
+        if (u != null && !used.contains(u)) {
+          out.add(StockMediaAsset(provider: 'Pexels', mediaType: StockMediaType.video, downloadUrl: u, license: 'Pexels Free', attribution: '${raw['attribution'] ?? 'Pexels'}'));
         }
-      } catch (_) {}
-    }
+      }
+    } catch (_) {}
+    return out;
+  }
+
+  Future<List<StockMediaAsset>> _pixabay(String q, Set<String> used) async {
+    final out = <StockMediaAsset>[];
+    if (_pixabayKey.isEmpty) return out;
+    try {
+      final uri = Uri.https('pixabay.com', '/api/videos/', {'key': _pixabayKey, 'q': q, 'per_page': '5'});
+      final r = await _client.get(uri).timeout(const Duration(seconds: 8));
+      if (r.statusCode != 200) return out;
+      for (final raw in ((jsonDecode(r.body) as Map)['hits'] as List? ?? const [])) {
+        final h = raw as Map;
+        final vids = h['videos'] as Map?;
+        final u = (vids?['medium']?['url'] as String?) ?? (vids?['small']?['url'] as String?);
+        if (u != null && !used.contains(u)) {
+          out.add(StockMediaAsset(provider: 'Pixabay', mediaType: StockMediaType.video, downloadUrl: u, license: 'Pixabay Free', attribution: '${h['user'] ?? 'Pixabay'} (Pixabay)'));
+        }
+      }
+    } catch (_) {}
     return out;
   }
 
