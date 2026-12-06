@@ -4,18 +4,18 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
-import android.os.Environment
-import android.content.Intent
 import android.os.PowerManager
-import androidx.core.content.ContextCompat
 import android.provider.MediaStore
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -28,6 +28,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class MainActivity : FlutterActivity() {
     private val channelName = "com.inzaa.ai/platform"
     private val notifChannelId = "inzaa_render_status"
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var wakeLock: PowerManager.WakeLock? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -91,53 +92,71 @@ class MainActivity : FlutterActivity() {
         val replied = AtomicBoolean(false)
         var ttsRef: TextToSpeech? = null
 
+        fun cleanupLater() {
+            mainHandler.postDelayed({
+                try {
+                    ttsRef?.shutdown()
+                } catch (_: Throwable) {
+                }
+                ttsRef = null
+            }, 400L)
+        }
+
         fun finishOk() {
-            if (replied.compareAndSet(false, true)) {
-                runOnUiThread { result.success(true) }
+            mainHandler.post {
+                if (replied.compareAndSet(false, true)) {
+                    result.success(true)
+                }
+                cleanupLater()
             }
-            ttsRef?.shutdown()
         }
 
         fun finishErr(code: String, msg: String) {
-            if (replied.compareAndSet(false, true)) {
-                runOnUiThread { result.error(code, msg, null) }
+            mainHandler.post {
+                if (replied.compareAndSet(false, true)) {
+                    result.error(code, msg, null)
+                }
+                cleanupLater()
             }
-            ttsRef?.shutdown()
         }
 
-        ttsRef = TextToSpeech(applicationContext) { status ->
-            val engine = ttsRef
-            if (status != TextToSpeech.SUCCESS || engine == null) {
-                finishErr("TTS_INIT", "Android TTS init failed ($status)")
-                return@TextToSpeech
-            }
-            val locale = if (languageCode == "hi") {
-                Locale.forLanguageTag("hi-IN")
-            } else {
-                Locale.forLanguageTag("en-IN")
-            }
-            val langRes = engine.setLanguage(locale)
-            if (langRes == TextToSpeech.LANG_MISSING_DATA ||
-                langRes == TextToSpeech.LANG_NOT_SUPPORTED
-            ) {
-                finishErr("TTS_LANG", "Install ${locale.toLanguageTag()} voice in Android TTS")
-                return@TextToSpeech
-            }
-            engine.setSpeechRate(0.95f)
-            val utteranceId = UUID.randomUUID().toString()
-            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(id: String?) {}
-                override fun onDone(id: String?) {
-                    if (id == utteranceId) finishOk()
+        mainHandler.post {
+            ttsRef = TextToSpeech(applicationContext) { status ->
+                mainHandler.post {
+                    val engine = ttsRef
+                    if (status != TextToSpeech.SUCCESS || engine == null) {
+                        finishErr("TTS_INIT", "Android TTS init failed ($status)")
+                        return@post
+                    }
+                    val locale = if (languageCode == "hi") {
+                        Locale.forLanguageTag("hi-IN")
+                    } else {
+                        Locale.forLanguageTag("en-IN")
+                    }
+                    val langRes = engine.setLanguage(locale)
+                    if (langRes == TextToSpeech.LANG_MISSING_DATA ||
+                        langRes == TextToSpeech.LANG_NOT_SUPPORTED
+                    ) {
+                        finishErr("TTS_LANG", "Install ${locale.toLanguageTag()} voice in Android TTS")
+                        return@post
+                    }
+                    engine.setSpeechRate(0.95f)
+                    val utteranceId = UUID.randomUUID().toString()
+                    engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(id: String?) {}
+                        override fun onDone(id: String?) {
+                            if (id == utteranceId) finishOk()
+                        }
+                        @Deprecated("Deprecated in Java")
+                        override fun onError(id: String?) {
+                            if (id == utteranceId) finishErr("TTS_SYNTH", "TTS synthesis error")
+                        }
+                    })
+                    val queued = engine.synthesizeToFile(text, Bundle(), outFile, utteranceId)
+                    if (queued != TextToSpeech.SUCCESS) {
+                        finishErr("TTS_QUEUE", "synthesizeToFile returned $queued")
+                    }
                 }
-                @Deprecated("Deprecated in Java")
-                override fun onError(id: String?) {
-                    if (id == utteranceId) finishErr("TTS_SYNTH", "TTS synthesis error")
-                }
-            })
-            val queued = engine.synthesizeToFile(text, Bundle(), outFile, utteranceId)
-            if (queued != TextToSpeech.SUCCESS) {
-                finishErr("TTS_QUEUE", "synthesizeToFile returned $queued")
             }
         }
     }
@@ -212,12 +231,12 @@ class MainActivity : FlutterActivity() {
             }
             if (wakeLock?.isHeld == false) {
                 wakeLock?.acquire(45 * 60 * 1000L)
-            ContextCompat.startForegroundService(this, Intent(this, RenderForegroundService::class.java))
+                ContextCompat.startForegroundService(this, Intent(this, RenderForegroundService::class.java))
             }
         } else {
             if (wakeLock?.isHeld == true) {
                 wakeLock?.release()
-            stopService(Intent(this, RenderForegroundService::class.java))
+                stopService(Intent(this, RenderForegroundService::class.java))
             }
         }
     }
