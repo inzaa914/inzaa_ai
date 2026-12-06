@@ -1,5 +1,3 @@
-import 'voice_picker_sheet.dart';
-import '../services/voice_service.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -10,12 +8,21 @@ import '../models/caption_style.dart';
 import '../models/generation_stage.dart';
 import '../models/video_format.dart';
 import '../services/video_pipeline.dart';
+import '../services/voice_service.dart';
 import 'api_settings_screen.dart';
 import 'caption_studio_sheet.dart';
 import 'result_preview_screen.dart';
+import 'voice_picker_sheet.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({
+    super.key,
+    required this.isDarkMode,
+    required this.onToggleTheme,
+  });
+
+  final bool isDarkMode;
+  final VoidCallback onToggleTheme;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -106,6 +113,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _generate() async {
     final script = _scriptController.text.trim();
     if (script.isEmpty || _isGenerating) return;
+
     final selectedVoice = await showModalBottomSheet<VoiceOption>(
       context: context,
       builder: (_) => const VoicePickerSheet(),
@@ -145,9 +153,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            'Paused safely (progress preserved): $err',
-          ),
+          content: Text('Paused safely (progress preserved): $err'),
         ),
       );
     } finally {
@@ -159,25 +165,33 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
         title: const Text('INZAA AI'),
         actions: [
-          IconButton(
-            tooltip: 'Caption Styles',
-            icon: const Icon(Icons.subtitles_outlined),
-            onPressed: _isGenerating ? null : _openCaptionStudio,
-          ),
-          IconButton(
-            tooltip: 'Voice API Settings',
-            icon: const Icon(Icons.key_outlined),
-            onPressed: _isGenerating ? null : _openApiSettings,
+          PopupMenuButton<String>(
+            enabled: !_isGenerating,
+            onSelected: (value) {
+              if (value == 'api') _openApiSettings();
+              if (value == 'theme') widget.onToggleTheme();
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(
+                value: 'api',
+                child: Text('Voice API Settings'),
+              ),
+              PopupMenuItem(
+                value: 'theme',
+                child: Text(widget.isDarkMode ? 'Light Theme' : 'Dark Theme'),
+              ),
+            ],
           ),
         ],
       ),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -189,13 +203,17 @@ class _HomeScreenState extends State<HomeScreen> {
                   expands: true,
                   textAlignVertical: TextAlignVertical.top,
                   onChanged: _onScriptChanged,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     hintText: 'Paste Hindi or English script (max 6,000 words)...',
-                    border: OutlineInputBorder(),
+                    filled: true,
+                    fillColor: cs.surface,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
                   ),
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Align(
                 alignment: Alignment.centerRight,
                 child: Text(
@@ -203,31 +221,46 @@ class _HomeScreenState extends State<HomeScreen> {
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),
-              const SizedBox(height: 12),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Captions'),
-                value: _captionsEnabled,
-                onChanged: _isGenerating
-                    ? null
-                    : (v) => setState(() => _captionsEnabled = v),
+              const SizedBox(height: 6),
+              Card(
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: BorderSide(color: cs.outlineVariant),
+                ),
+                child: Column(
+                  children: [
+                    SwitchListTile(
+                      dense: true,
+                      title: const Text('Captions'),
+                      subtitle: Text(_captionConfig.preset.name),
+                      value: _captionsEnabled,
+                      onChanged: _isGenerating
+                          ? null
+                          : (v) => setState(() => _captionsEnabled = v),
+                      secondary: IconButton(
+                        icon: const Icon(Icons.tune),
+                        onPressed: _isGenerating ? null : _openCaptionStudio,
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    SwitchListTile(
+                      dense: true,
+                      title: const Text('Background Music'),
+                      value: _backgroundMusicEnabled,
+                      onChanged: _isGenerating
+                          ? null
+                          : (v) => setState(() => _backgroundMusicEnabled = v),
+                    ),
+                  ],
+                ),
               ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Background Music'),
-                value: _backgroundMusicEnabled,
-                onChanged: _isGenerating
-                    ? null
-                    : (v) => setState(() => _backgroundMusicEnabled = v),
-              ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               Row(
                 children: [
                   Expanded(
                     child: ChoiceChip(
-                      label: const Center(
-                        child: Text('SHORT VIDEO (9:16)'),
-                      ),
+                      label: const Center(child: Text('SHORT VIDEO (9:16)')),
                       selected: _format == VideoFormat.shortVertical,
                       onSelected: _isGenerating
                           ? null
@@ -239,9 +272,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: ChoiceChip(
-                      label: const Center(
-                        child: Text('LONG VIDEO (16:9)'),
-                      ),
+                      label: const Center(child: Text('LONG VIDEO (16:9)')),
                       selected: _format == VideoFormat.longHorizontal,
                       onSelected: _isGenerating
                           ? null
@@ -253,19 +284,22 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
               if (_progress != null && _isGenerating) ...[
-                const SizedBox(height: 14),
+                const SizedBox(height: 10),
                 LinearProgressIndicator(value: _progress!.overallFraction),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 Text(
                   '${_progress!.stage.label}: ${_progress!.detail}',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               FilledButton(
                 onPressed: (_isGenerating || _wordCount == 0) ? null : _generate,
                 style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  padding: const EdgeInsets.symmetric(vertical: 15),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                 ),
                 child: Text(_isGenerating ? 'GENERATING...' : 'GENERATE VIDEO'),
               ),

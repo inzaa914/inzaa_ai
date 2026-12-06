@@ -5,15 +5,21 @@ import android.app.NotificationManager
 import android.content.ContentValues
 import android.content.Context
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.os.PowerManager
 import android.provider.MediaStore
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileInputStream
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.inzaa.ai/platform"
@@ -27,6 +33,17 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "synthesizeLocalTts" -> {
+                        val text = call.argument<String>("text") ?: ""
+                        val languageCode = call.argument<String>("languageCode") ?: "hi"
+                        val outputPath = call.argument<String>("outputPath") ?: ""
+                        if (text.isBlank() || outputPath.isBlank()) {
+                            result.error("ARG_ERROR", "Missing text or outputPath", null)
+                            return@setMethodCallHandler
+                        }
+                        synthesizeToWav(text, languageCode, File(outputPath), result)
+                    }
+
                     "saveVideoToGallery" -> {
                         val path = call.argument<String>("path")
                         val displayName = call.argument<String>("displayName") ?: "inzaa_video.mp4"
@@ -58,6 +75,67 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun synthesizeToWav(
+        text: String,
+        languageCode: String,
+        outFile: File,
+        result: MethodChannel.Result
+    ) {
+        outFile.parentFile?.mkdirs()
+        val replied = AtomicBoolean(false)
+        var ttsRef: TextToSpeech? = null
+
+        fun finishOk() {
+            if (replied.compareAndSet(false, true)) {
+                runOnUiThread { result.success(true) }
+            }
+            ttsRef?.shutdown()
+        }
+
+        fun finishErr(code: String, msg: String) {
+            if (replied.compareAndSet(false, true)) {
+                runOnUiThread { result.error(code, msg, null) }
+            }
+            ttsRef?.shutdown()
+        }
+
+        ttsRef = TextToSpeech(applicationContext) { status ->
+            val engine = ttsRef
+            if (status != TextToSpeech.SUCCESS || engine == null) {
+                finishErr("TTS_INIT", "Android TTS init failed ($status)")
+                return@TextToSpeech
+            }
+            val locale = if (languageCode == "hi") {
+                Locale.forLanguageTag("hi-IN")
+            } else {
+                Locale.forLanguageTag("en-IN")
+            }
+            val langRes = engine.setLanguage(locale)
+            if (langRes == TextToSpeech.LANG_MISSING_DATA ||
+                langRes == TextToSpeech.LANG_NOT_SUPPORTED
+            ) {
+                finishErr("TTS_LANG", "Install ${locale.toLanguageTag()} voice in Android TTS")
+                return@TextToSpeech
+            }
+            engine.setSpeechRate(0.95f)
+            val utteranceId = UUID.randomUUID().toString()
+            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(id: String?) {}
+                override fun onDone(id: String?) {
+                    if (id == utteranceId) finishOk()
+                }
+                @Deprecated("Deprecated in Java")
+                override fun onError(id: String?) {
+                    if (id == utteranceId) finishErr("TTS_SYNTH", "TTS synthesis error")
+                }
+            })
+            val queued = engine.synthesizeToFile(text, Bundle(), outFile, utteranceId)
+            if (queued != TextToSpeech.SUCCESS) {
+                finishErr("TTS_QUEUE", "synthesizeToFile returned $queued")
+            }
+        }
     }
 
     private fun saveToMediaStore(sourceFile: File, displayName: String): String {

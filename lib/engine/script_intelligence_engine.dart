@@ -288,7 +288,7 @@ class ScriptIntelligenceEngine {
     'गांव': 'rural village',
     'जंगल': 'forest trees',
     'पहाड़': 'mountain landscape',
-    'समुद्र': 'ocean waves',
+    'समुद्र': 'underwater ocean','अंडरवॉटर': 'underwater ocean','धारा': 'ocean current','वैज्ञानिक': 'science laboratory','दुनिया': 'earth nature',
     'नदी': 'flowing river',
     'मंदिर': 'indian temple',
     'बाजार': 'street market',

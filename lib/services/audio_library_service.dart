@@ -6,8 +6,6 @@ import 'package:path/path.dart' as p;
 
 import '../models/scene_plan.dart';
 
-/// Fetches copyright-safe CC0 / public-domain music and SFX on demand so no
-/// bulky media bloats the APK.
 class AudioLibraryService {
   AudioLibraryService({http.Client? client}) : _client = client ?? http.Client();
 
@@ -20,7 +18,7 @@ class AudioLibraryService {
   }) async {
     final query = switch (emotion) {
       SceneEmotion.inspiring => 'ambient uplifting instrumental',
-      SceneEmotion.tense => 'dark suspense drone',
+      SceneEmotion.tense => 'deep underwater ambient drone',
       SceneEmotion.sad => 'soft piano melancholy',
       SceneEmotion.joyful => 'acoustic happy instrumental',
       SceneEmotion.urgent => 'electronic pulse minimal',
@@ -28,7 +26,7 @@ class AudioLibraryService {
       SceneEmotion.calm => 'calm ambient acoustic',
     };
 
-    return _fetchWikimediaAudio(
+    return _fetchCopyrightSafeAudio(
       query: query,
       outPath: p.join(cacheDir, 'bgm_${emotion.name}.ogg'),
     );
@@ -38,13 +36,21 @@ class AudioLibraryService {
     required String sfxCue,
     required String cacheDir,
   }) async {
-    return _fetchWikimediaAudio(
-      query: '$sfxCue sound effect',
+    return _fetchCopyrightSafeAudio(
+      query: '$sfxCue field recording sound',
       outPath: p.join(cacheDir, 'sfx_$sfxCue.ogg'),
     );
   }
 
-  Future<String?> _fetchWikimediaAudio({
+  bool _isCopyrightSafe(String license) {
+    final l = license.toLowerCase();
+    return l.contains('cc0') ||
+        l.contains('public domain') ||
+        l.contains('cc-by') ||
+        l.contains('cc by');
+  }
+
+  Future<String?> _fetchCopyrightSafeAudio({
     required String query,
     required String outPath,
   }) async {
@@ -59,10 +65,10 @@ class AudioLibraryService {
         'format': 'json',
         'generator': 'search',
         'gsrnamespace': '6',
-        'gsrlimit': '5',
+        'gsrlimit': '8',
         'gsrsearch': '$query filetype:audio',
         'prop': 'imageinfo',
-        'iiprop': 'url|mime|size',
+        'iiprop': 'url|mime|size|extmetadata',
       });
 
       final res = await _client
@@ -82,7 +88,17 @@ class AudioLibraryService {
         final info = infoList.first as Map<String, dynamic>;
         final url = info['url'] as String?;
         final size = (info['size'] as int?) ?? 0;
-        if (url == null || size == 0 || size > 12 * 1024 * 1024) continue;
+        final meta = info['extmetadata'] as Map<String, dynamic>?;
+        final license =
+            ((meta?['LicenseShortName'] as Map<String, dynamic>?)?['value']
+                    as String?) ??
+                '';
+        if (url == null ||
+            size == 0 ||
+            size > 12 * 1024 * 1024 ||
+            !_isCopyrightSafe(license)) {
+          continue;
+        }
 
         final dl = await _client
             .get(Uri.parse(url), headers: const {'User-Agent': _userAgent})
