@@ -42,11 +42,12 @@ class MainActivity : FlutterActivity() {
                         val text = call.argument<String>("text") ?: ""
                         val languageCode = call.argument<String>("languageCode") ?: "hi"
                         val outputPath = call.argument<String>("outputPath") ?: ""
+                        val pitch = (call.argument<Double>("pitch") ?: 1.0).toFloat()
                         if (text.isBlank() || outputPath.isBlank()) {
                             result.error("ARG_ERROR", "Missing text or outputPath", null)
                             return@setMethodCallHandler
                         }
-                        synthesizeToWav(text, languageCode, File(outputPath), result)
+                        synthesizeToWav(text, languageCode, pitch, File(outputPath), result)
                     }
 
                     "saveVideoToGallery" -> {
@@ -85,6 +86,7 @@ class MainActivity : FlutterActivity() {
     private fun synthesizeToWav(
         text: String,
         languageCode: String,
+        pitch: Float,
         outFile: File,
         result: MethodChannel.Result
     ) {
@@ -141,6 +143,7 @@ class MainActivity : FlutterActivity() {
                         return@post
                     }
                     engine.setSpeechRate(0.95f)
+                    engine.setPitch(pitch)
                     val utteranceId = UUID.randomUUID().toString()
                     engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(id: String?) {}

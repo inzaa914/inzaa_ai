@@ -1,0 +1,3 @@
+-keep class com.antonkarpenko.ffmpegkit.** { *; }
+-keep class com.arthenica.** { *; }
+-keep class com.inzaa.inzaa_ai.** { *; }

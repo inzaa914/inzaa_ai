@@ -56,29 +56,33 @@ class VoiceService {
     VoiceOption(
       provider: 'default',
       providerLabel: 'Default (Free Local)',
-      voiceId: 'hi',
-      name: 'Hindi Default',
+      voiceId: 'hi:female',
+      name: 'Female Default',
     ),
     VoiceOption(
       provider: 'default',
       providerLabel: 'Default (Free Local)',
-      voiceId: 'en',
-      name: 'English Default',
+      voiceId: 'hi:male',
+      name: 'Male Default',
     ),
   ];
 
   Future<List<VoiceOption>> fetchAvailableVoices(VoiceSettings settings) async {
-    final results = <VoiceOption>[];
+    final futures = <Future<List<VoiceOption>>>[
+      if (settings.cartesiaApiKey.isNotEmpty)
+        _fetchCartesiaVoices(settings.cartesiaApiKey),
+      if (settings.elevenLabsApiKey.isNotEmpty)
+        _fetchElevenLabsVoices(settings.elevenLabsApiKey),
+    ];
 
-    if (settings.cartesiaApiKey.isNotEmpty) {
-      results.addAll(await _fetchCartesiaVoices(settings.cartesiaApiKey));
-    }
-    if (settings.elevenLabsApiKey.isNotEmpty) {
-      results.addAll(await _fetchElevenLabsVoices(settings.elevenLabsApiKey));
-    }
+    final fetched = futures.isEmpty
+        ? const <List<VoiceOption>>[]
+        : await Future.wait(futures);
 
-    results.addAll(fallbackDefaults);
-    return results;
+    return [
+      for (final group in fetched) ...group,
+      ...fallbackDefaults,
+    ];
   }
 
   Future<List<VoiceOption>> _fetchCartesiaVoices(String apiKey) async {
@@ -182,9 +186,11 @@ class VoiceService {
         );
         if (hit != null) return hit;
       } else if (selectedVoice.provider == 'default') {
+        final isMale = selectedVoice.voiceId.endsWith(':male');
         return _synthesizeLocalTts(
           text: text,
-          languageCode: selectedVoice.voiceId,
+          languageCode: languageCode,
+          pitch: isMale ? 0.82 : 1.06,
           outputWavPath: outputWavPath,
         );
       }
@@ -222,6 +228,7 @@ class VoiceService {
     return _synthesizeLocalTts(
       text: text,
       languageCode: languageCode,
+      pitch: 1.0,
       outputWavPath: outputWavPath,
     );
   }
@@ -329,11 +336,13 @@ class VoiceService {
   Future<SynthesizedSpeech> _synthesizeLocalTts({
     required String text,
     required String languageCode,
+    required double pitch,
     required String outputWavPath,
   }) async {
     await _platform.invokeMethod<bool>('synthesizeLocalTts', {
       'text': text,
       'languageCode': languageCode,
+      'pitch': pitch,
       'outputPath': outputWavPath,
     });
     final outFile = File(outputWavPath);
