@@ -179,7 +179,7 @@ class VideoPipeline {
       if (backgroundMusicEnabled) {
         final cache = p.join(appDir.path, 'inzaa_audio_cache');
         await Directory(cache).create(recursive: true);
-        bgm = await _audioLibrary.fetchBackgroundMusic(emotion: scenes.fold>({}, (m, s) => m..update(s.emotion, (v) => v + 1, ifAbsent: () => 1)).entries.reduce((a, b) => a.value >= b.value ? a : b).key, cacheDir: cache);
+        bgm = await _audioLibrary.fetchBackgroundMusic(emotion: _dominantEmotion(scenes), cacheDir: cache);
         var ms = 0;
         for (final s in scenes) {
           if (s.sfxCue != null) {
@@ -259,4 +259,5 @@ class VideoPipeline {
       } catch (_) {}
     }
   }
+  SceneEmotion _dominantEmotion(List<ScenePlan> scenes) { final counts = <SceneEmotion, int>{}; for (final s in scenes) { counts[s.emotion] = (counts[s.emotion] ?? 0) + 1; } return counts.entries.reduce((a, b) => a.value >= b.value ? a : b).key; }
 }
