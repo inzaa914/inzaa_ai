@@ -21,13 +21,21 @@ class PlatformBridge {
     required String title,
     required String body,
   }) async {
-    await _channel.invokeMethod<bool>('showCompletionNotification', {
-      'title': title,
-      'body': body,
-    });
+    try {
+      await _channel.invokeMethod<bool>('showCompletionNotification', {
+        'title': title,
+        'body': body,
+      });
+    } on MissingPluginException {
+      // Non-fatal.
+    }
   }
 
   Future<void> setWakeLock(bool enabled) async {
-    await _channel.invokeMethod<bool>('setWakeLock', {'enabled': enabled});
+    try {
+      await _channel.invokeMethod<bool>('setWakeLock', {'enabled': enabled});
+    } on MissingPluginException {
+      // Non-fatal.
+    }
   }
 }

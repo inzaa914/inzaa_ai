@@ -1,4 +1,4 @@
-package com.inzaa.ai
+package com.inzaa.inzaa_ai
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
