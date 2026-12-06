@@ -18,7 +18,8 @@ class _ApiSettingsScreenState extends State<ApiSettingsScreen> {
 
   VoiceProvider _preferred = VoiceProvider.cartesia;
   bool _loading = true;
-  bool _testing = false;
+  bool _testingCartesia = false;
+  bool _testingEleven = false;
   bool? _cartesiaConnected;
   bool? _elevenConnected;
 
@@ -44,38 +45,11 @@ class _ApiSettingsScreenState extends State<ApiSettingsScreen> {
       _preferred = current.preferredProvider;
       _loading = false;
     });
-    if (current.cartesiaApiKey.isNotEmpty ||
-        current.elevenLabsApiKey.isNotEmpty) {
-      await _testConnections();
-    }
+    if (current.cartesiaApiKey.isNotEmpty) await _testCartesia();
+    if (current.elevenLabsApiKey.isNotEmpty) await _testElevenLabs();
   }
 
-  Future<void> _testConnections() async {
-    setState(() => _testing = true);
-    final cartesiaKey = _cartesiaController.text.trim();
-    final elevenKey = _elevenLabsController.text.trim();
-
-    final voices = await _voiceService.fetchAvailableVoices(
-      VoiceSettings(
-        cartesiaApiKey: cartesiaKey,
-        elevenLabsApiKey: elevenKey,
-        preferredProvider: _preferred,
-      ),
-    );
-
-    if (!mounted) return;
-    setState(() {
-      _cartesiaConnected = cartesiaKey.isEmpty
-          ? null
-          : voices.any((v) => v.provider == 'cartesia');
-      _elevenConnected = elevenKey.isEmpty
-          ? null
-          : voices.any((v) => v.provider == 'elevenlabs');
-      _testing = false;
-    });
-  }
-
-  Future<void> _save() async {
+  Future<void> _persist() async {
     await _store.save(
       VoiceSettings(
         cartesiaApiKey: _cartesiaController.text,
@@ -83,8 +57,56 @@ class _ApiSettingsScreenState extends State<ApiSettingsScreen> {
         preferredProvider: _preferred,
       ),
     );
+  }
+
+  Future<void> _saveProvider(String label) async {
+    await _persist();
     if (!mounted) return;
-    Navigator.of(context).pop();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$label API key saved')),
+    );
+  }
+
+  Future<void> _testCartesia() async {
+    final key = _cartesiaController.text.trim();
+    if (key.isEmpty) {
+      setState(() => _cartesiaConnected = false);
+      return;
+    }
+    setState(() => _testingCartesia = true);
+    final voices = await _voiceService.fetchAvailableVoices(
+      VoiceSettings(
+        cartesiaApiKey: key,
+        elevenLabsApiKey: '',
+        preferredProvider: VoiceProvider.cartesia,
+      ),
+    );
+    if (!mounted) return;
+    setState(() {
+      _cartesiaConnected = voices.any((v) => v.provider == 'cartesia');
+      _testingCartesia = false;
+    });
+  }
+
+  Future<void> _testElevenLabs() async {
+    final key = _elevenLabsController.text.trim();
+    if (key.isEmpty) {
+      setState(() => _elevenConnected = false);
+      return;
+    }
+    setState(() => _testingEleven = true);
+    final voices = await _voiceService.fetchAvailableVoices(
+      VoiceSettings(
+        cartesiaApiKey: '',
+        elevenLabsApiKey: key,
+        preferredProvider: VoiceProvider.elevenLabs,
+      ),
+    );
+    if (!mounted) return;
+    setState(() {
+      _elevenConnected = voices.any((v) => v.provider == 'elevenlabs');
+      _testingEleven = false;
+    });
   }
 
   Widget? _statusIcon(bool? ok) {
@@ -92,6 +114,58 @@ class _ApiSettingsScreenState extends State<ApiSettingsScreen> {
     return Icon(
       ok ? Icons.check_circle : Icons.error_outline,
       color: ok ? Colors.green : Colors.red,
+    );
+  }
+
+  Widget _providerCard({
+    required String title,
+    required TextEditingController controller,
+    required bool? connected,
+    required bool testing,
+    required VoidCallback onSave,
+    required VoidCallback onTest,
+  }) {
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: controller,
+              obscureText: true,
+              decoration: InputDecoration(
+                labelText: '$title API Key',
+                border: const OutlineInputBorder(),
+                suffixIcon: _statusIcon(connected),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton(
+                    onPressed: onSave,
+                    child: const Text('Save'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: testing ? null : onTest,
+                    child: Text(testing ? 'Testing...' : 'Test'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -104,38 +178,24 @@ class _ApiSettingsScreenState extends State<ApiSettingsScreen> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                TextField(
+                _providerCard(
+                  title: 'Cartesia',
                   controller: _cartesiaController,
-                  obscureText: true,
-                  decoration: InputDecoration(
-                    labelText: 'Cartesia API Key',
-                    border: const OutlineInputBorder(),
-                    suffixIcon: _statusIcon(_cartesiaConnected),
-                  ),
+                  connected: _cartesiaConnected,
+                  testing: _testingCartesia,
+                  onSave: () => _saveProvider('Cartesia'),
+                  onTest: _testCartesia,
                 ),
-                const SizedBox(height: 16),
-                TextField(
+                const SizedBox(height: 14),
+                _providerCard(
+                  title: 'ElevenLabs',
                   controller: _elevenLabsController,
-                  obscureText: true,
-                  decoration: InputDecoration(
-                    labelText: 'ElevenLabs API Key',
-                    border: const OutlineInputBorder(),
-                    suffixIcon: _statusIcon(_elevenConnected),
-                  ),
+                  connected: _elevenConnected,
+                  testing: _testingEleven,
+                  onSave: () => _saveProvider('ElevenLabs'),
+                  onTest: _testElevenLabs,
                 ),
-                const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  onPressed: _testing ? null : _testConnections,
-                  icon: _testing
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.verified_outlined),
-                  label: Text(_testing ? 'Testing...' : 'Test API Connections'),
-                ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 18),
                 SegmentedButton<VoiceProvider>(
                   segments: const [
                     ButtonSegment(
@@ -148,13 +208,10 @@ class _ApiSettingsScreenState extends State<ApiSettingsScreen> {
                     ),
                   ],
                   selected: {_preferred},
-                  onSelectionChanged: (set) =>
-                      setState(() => _preferred = set.first),
-                ),
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: _save,
-                  child: const Text('Save'),
+                  onSelectionChanged: (set) async {
+                    setState(() => _preferred = set.first);
+                    await _persist();
+                  },
                 ),
               ],
             ),

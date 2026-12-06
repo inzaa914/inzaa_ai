@@ -38,7 +38,7 @@ class FfmpegCommandBuilder {
         '-c:v',
         'libx264',
         '-preset',
-        'veryfast',
+        'ultrafast', '-threads', '0',
         '-crf',
         '23',
         outputPath,
@@ -62,7 +62,7 @@ class FfmpegCommandBuilder {
       '-c:v',
       'libx264',
       '-preset',
-      'veryfast',
+      'ultrafast', '-threads', '0',
       '-crf',
       '23',
       outputPath,
@@ -104,7 +104,7 @@ class FfmpegCommandBuilder {
     if (backgroundMusicPath != null) {
       args.addAll(['-stream_loop', '-1', '-i', backgroundMusicPath]);
       filters.add(
-        '[$inputIdx:a]volume=0.16,'
+        '[$inputIdx:a]volume=0.05,lowpass=f=3200,'
         'afade=t=in:st=0:d=0.8,'
         'afade=t=out:st=${fadeOutStart.toStringAsFixed(2)}:d=1.2[bgm]',
       );
@@ -116,7 +116,7 @@ class FfmpegCommandBuilder {
       args.addAll(['-i', sfx.path]);
       final tag = 'sfx$inputIdx';
       filters.add(
-        '[$inputIdx:a]adelay=${sfx.offsetMs}|${sfx.offsetMs},volume=0.28[$tag]',
+        '[$inputIdx:a]adelay=${sfx.offsetMs}|${sfx.offsetMs},volume=0.10[$tag]',
       );
       mixLabels.add('[$tag]');
       inputIdx++;
@@ -182,7 +182,7 @@ class FfmpegCommandBuilder {
         '-c:v',
         'libx264',
         '-preset',
-        'veryfast',
+        'ultrafast', '-threads', '0',
         '-crf',
         '22',
       ]);

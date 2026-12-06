@@ -7,10 +7,6 @@ import 'package:path/path.dart' as p;
 import '../models/scene_plan.dart';
 import '../models/video_format.dart';
 
-/// Developer-managed stock resolver. Zero stock API keys are exposed to users.
-/// Pexels and Pixabay are reached only via optional developer-operated free
-/// proxy endpoints supplied at build time (`--dart-define`). Wikimedia Commons
-/// and Internet Archive work directly with no user key.
 class StockMediaService {
   StockMediaService({http.Client? client}) : _client = client ?? http.Client();
 
@@ -37,18 +33,13 @@ class StockMediaService {
       );
       if (proxyVideo != null) return proxyVideo;
 
-      final iaVideo = await _searchInternetArchiveVideo(keyword, usedUrls);
-      if (iaVideo != null) return iaVideo;
+      final nasaVideo = await _searchNasaVideo(keyword, usedUrls);
+      if (nasaVideo != null) return nasaVideo;
 
-      final commonsVideo = await _searchWikimedia(
-        keyword: keyword,
-        preferVideo: true,
-        usedUrls: usedUrls,
-      );
+      final commonsVideo = await _searchWikimediaHdVideo(keyword, usedUrls);
       if (commonsVideo != null) return commonsVideo;
     }
 
-    // Video exhausted: fall back to free licensed photographs.
     for (final keyword in visualKeywords) {
       final proxyPhoto = await _searchDeveloperProxies(
         keyword: keyword,
@@ -58,17 +49,13 @@ class StockMediaService {
       );
       if (proxyPhoto != null) return proxyPhoto;
 
-      final commonsPhoto = await _searchWikimedia(
-        keyword: keyword,
-        preferVideo: false,
-        usedUrls: usedUrls,
-      );
-      if (commonsPhoto != null) return commonsPhoto;
+      final hdPhoto = await _searchWikimediaHdPhoto(keyword, usedUrls);
+      if (hdPhoto != null) return hdPhoto;
     }
 
     throw StateError(
-      'No free-tier stock media available right now for "${visualKeywords.first}". '
-      'Generation paused without switching to paid services; resume when limits reset.',
+      'No free-tier HD media found for "${visualKeywords.first}". '
+      'Paused without switching to paid services.',
     );
   }
 
@@ -156,62 +143,57 @@ class StockMediaService {
     return null;
   }
 
-  Future<StockMediaAsset?> _searchInternetArchiveVideo(
+  Future<StockMediaAsset?> _searchNasaVideo(
     String keyword,
     Set<String> usedUrls,
   ) async {
     try {
-      final safeQuery = keyword.replaceAll('"', '');
-      final uri = Uri.https('archive.org', '/advancedsearch.php', {
-        'q': '($safeQuery) AND mediatype:movies AND '
-            '(licenseurl:*publicdomain* OR licenseurl:*creativecommons*)',
-        'fl[]': 'identifier,title,licenseurl',
-        'rows': '5',
-        'output': 'json',
+      final uri = Uri.https('images-api.nasa.gov', '/search', {
+        'q': keyword,
+        'media_type': 'video',
+        'page_size': '6',
       });
       final res = await _client
           .get(uri, headers: const {'User-Agent': _userAgent})
-          .timeout(const Duration(seconds: 15));
+          .timeout(const Duration(seconds: 12));
       if (res.statusCode != 200) return null;
 
       final decoded = jsonDecode(res.body) as Map<String, dynamic>;
-      final docs =
-          ((decoded['response'] as Map<String, dynamic>?)?['docs'] as List?) ??
+      final items =
+          ((decoded['collection'] as Map<String, dynamic>?)?['items']
+                  as List?) ??
               const [];
 
-      for (final raw in docs) {
-        final doc = raw as Map<String, dynamic>;
-        final id = doc['identifier'] as String?;
-        if (id == null) continue;
-        final metaRes = await _client
-            .get(
-              Uri.https('archive.org', '/metadata/$id/files'),
-              headers: const {'User-Agent': _userAgent},
-            )
-            .timeout(const Duration(seconds: 12));
-        if (metaRes.statusCode != 200) continue;
+      for (final raw in items) {
+        final item = raw as Map<String, dynamic>;
+        final href = item['href'] as String?;
+        final dataList = item['data'] as List?;
+        final title = dataList != null && dataList.isNotEmpty
+            ? '${(dataList.first as Map)['title'] ?? 'NASA Video'}'
+            : 'NASA Video';
+        if (href == null) continue;
 
-        final filesJson = jsonDecode(metaRes.body) as Map<String, dynamic>;
-        final files = filesJson['result'] as List? ?? const [];
-        for (final fRaw in files) {
-          final f = fRaw as Map<String, dynamic>;
-          final name = f['name'] as String? ?? '';
-          final size = int.tryParse('${f['size'] ?? 0}') ?? 0;
-          if (!name.toLowerCase().endsWith('.mp4') ||
-              size == 0 ||
-              size > 25 * 1024 * 1024) {
-            continue;
-          }
-          final url = 'https://archive.org/download/$id/${Uri.encodeComponent(name)}';
-          if (usedUrls.contains(url)) continue;
-          return StockMediaAsset(
-            provider: 'Internet Archive',
-            mediaType: StockMediaType.video,
-            downloadUrl: url,
-            license: '${doc['licenseurl'] ?? 'Public Domain / CC'}',
-            attribution: '${doc['title'] ?? id} (Internet Archive)',
-          );
-        }
+        final manifestRes = await _client
+            .get(Uri.parse(href), headers: const {'User-Agent': _userAgent})
+            .timeout(const Duration(seconds: 10));
+        if (manifestRes.statusCode != 200) continue;
+
+        final assets = List<String>.from(jsonDecode(manifestRes.body) as List);
+        final mp4 = assets.firstWhere(
+          (u) =>
+              u.toLowerCase().endsWith('~medium.mp4') ||
+              u.toLowerCase().endsWith('~mobile.mp4'),
+          orElse: () => '',
+        );
+        if (mp4.isEmpty || usedUrls.contains(mp4)) continue;
+
+        return StockMediaAsset(
+          provider: 'NASA Media Library',
+          mediaType: StockMediaType.video,
+          downloadUrl: mp4,
+          license: 'Public Domain (NASA)',
+          attribution: '$title (NASA)',
+        );
       }
     } catch (_) {
       return null;
@@ -219,27 +201,25 @@ class StockMediaService {
     return null;
   }
 
-  Future<StockMediaAsset?> _searchWikimedia({
-    required String keyword,
-    required bool preferVideo,
-    required Set<String> usedUrls,
-  }) async {
+  Future<StockMediaAsset?> _searchWikimediaHdVideo(
+    String keyword,
+    Set<String> usedUrls,
+  ) async {
     try {
-      final filetype = preferVideo ? 'filetype:video' : 'filetype:bitmap';
       final uri = Uri.https('commons.wikimedia.org', '/w/api.php', {
         'action': 'query',
         'format': 'json',
         'generator': 'search',
         'gsrnamespace': '6',
-        'gsrlimit': '6',
-        'gsrsearch': '$keyword $filetype',
+        'gsrlimit': '10',
+        'gsrsearch': '$keyword filetype:video',
         'prop': 'imageinfo',
-        'iiprop': 'url|mime|size|extmetadata',
+        'iiprop': 'url|mime|size|dimensions|extmetadata',
       });
 
       final res = await _client
           .get(uri, headers: const {'User-Agent': _userAgent})
-          .timeout(const Duration(seconds: 15));
+          .timeout(const Duration(seconds: 14));
       if (res.statusCode != 200) return null;
 
       final decoded = jsonDecode(res.body) as Map<String, dynamic>;
@@ -248,20 +228,35 @@ class StockMediaService {
               as Map<String, dynamic>?;
       if (pages == null) return null;
 
+      const blocked = [
+        'spectrogram',
+        'arrangement',
+        'newsreel',
+        'archive',
+        'interview',
+        'lecture',
+        'pronunciation',
+      ];
+
       for (final page in pages.values) {
         final pageMap = page as Map<String, dynamic>;
+        final title = '${pageMap['title'] ?? ''}';
+        if (blocked.any(title.toLowerCase().contains)) continue;
+
         final infoList = pageMap['imageinfo'] as List?;
         if (infoList == null || infoList.isEmpty) continue;
         final info = infoList.first as Map<String, dynamic>;
         final url = info['url'] as String?;
         final mime = (info['mime'] as String? ?? '').toLowerCase();
+        final width = (info['width'] as int?) ?? 0;
         final size = (info['size'] as int?) ?? 0;
 
-        if (url == null || usedUrls.contains(url) || size > 25 * 1024 * 1024) {
-          continue;
-        }
-        if (preferVideo && !mime.contains('mp4')) continue;
-        if (!preferVideo && !(mime.contains('jpeg') || mime.contains('png'))) {
+        if (url == null ||
+            usedUrls.contains(url) ||
+            !mime.contains('mp4') ||
+            width < 720 ||
+            size == 0 ||
+            size > 22 * 1024 * 1024) {
           continue;
         }
 
@@ -273,10 +268,94 @@ class StockMediaService {
 
         return StockMediaAsset(
           provider: 'Wikimedia Commons',
-          mediaType: preferVideo ? StockMediaType.video : StockMediaType.image,
+          mediaType: StockMediaType.video,
           downloadUrl: url,
           license: license,
-          attribution: '${pageMap['title'] ?? 'Media'} (Wikimedia Commons)',
+          attribution: '$title (Wikimedia Commons)',
+        );
+      }
+    } catch (_) {
+      return null;
+    }
+    return null;
+  }
+
+  Future<StockMediaAsset?> _searchWikimediaHdPhoto(
+    String keyword,
+    Set<String> usedUrls,
+  ) async {
+    try {
+      final uri = Uri.https('commons.wikimedia.org', '/w/api.php', {
+        'action': 'query',
+        'format': 'json',
+        'generator': 'search',
+        'gsrnamespace': '6',
+        'gsrlimit': '12',
+        'gsrsearch': '$keyword filetype:bitmap',
+        'prop': 'imageinfo',
+        'iiprop': 'url|mime|size|dimensions|extmetadata',
+        'iiurlwidth': '1600',
+      });
+
+      final res = await _client
+          .get(uri, headers: const {'User-Agent': _userAgent})
+          .timeout(const Duration(seconds: 14));
+      if (res.statusCode != 200) return null;
+
+      final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+      final pages =
+          (decoded['query'] as Map<String, dynamic>?)?['pages']
+              as Map<String, dynamic>?;
+      if (pages == null) return null;
+
+      const blocked = [
+        'map',
+        'chart',
+        'diagram',
+        'logo',
+        'flag',
+        'coat of arms',
+        'stamp',
+        'book',
+        'page',
+        'poster',
+        'newspaper',
+        'painting',
+      ];
+
+      for (final page in pages.values) {
+        final pageMap = page as Map<String, dynamic>;
+        final title = '${pageMap['title'] ?? ''}';
+        if (blocked.any(title.toLowerCase().contains)) continue;
+
+        final infoList = pageMap['imageinfo'] as List?;
+        if (infoList == null || infoList.isEmpty) continue;
+        final info = infoList.first as Map<String, dynamic>;
+        final mime = (info['mime'] as String? ?? '').toLowerCase();
+        final width = (info['width'] as int?) ?? 0;
+        final height = (info['height'] as int?) ?? 0;
+        final url = (info['thumburl'] as String?) ?? (info['url'] as String?);
+
+        if (url == null ||
+            usedUrls.contains(url) ||
+            !mime.contains('jpeg') ||
+            width < 1200 ||
+            height < 700) {
+          continue;
+        }
+
+        final meta = info['extmetadata'] as Map<String, dynamic>?;
+        final license =
+            ((meta?['LicenseShortName'] as Map<String, dynamic>?)?['value']
+                    as String?) ??
+                'Wikimedia Commons License';
+
+        return StockMediaAsset(
+          provider: 'Wikimedia Commons',
+          mediaType: StockMediaType.image,
+          downloadUrl: url,
+          license: license,
+          attribution: '$title (Wikimedia Commons)',
         );
       }
     } catch (_) {

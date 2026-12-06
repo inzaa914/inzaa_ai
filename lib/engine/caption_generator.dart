@@ -19,7 +19,7 @@ class CaptionGenerator {
     final primaryAss = _hexToAss(config.effectivePrimaryHex);
     final highlightAss = _hexToAss(config.effectiveHighlightHex);
     final outlineAss = _hexToAss(preset.outlineHex);
-    final backAss = _hexToAss(preset.backHex);
+    final backAss = 'final backAss = _hexToAss(preset.backHex);HFF000000';
 
     final buf = StringBuffer()
       ..writeln('[Script Info]')
@@ -41,7 +41,7 @@ class CaptionGenerator {
         'Style: Default,${config.fontFamily},${preset.fontSize},'
         '$primaryAss,$highlightAss,$outlineAss,$backAss,'
         '${preset.bold ? -1 : 0},0,0,0,100,100,0,0,'
-        '${preset.borderStyle},${preset.outlineWidth},${preset.shadowDepth},'
+        '1,${preset.outlineWidth},${preset.shadowDepth},'
         '$alignment,64,64,$marginV,1',
       )
       ..writeln()
