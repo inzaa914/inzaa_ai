@@ -17,7 +17,10 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-      - run: flutter create --org com.inzaa --platforms=android . && rm -f test/widget_test.dart
+      - run: |
+          flutter create --org com.inzaa --platforms=android .
+          rm -f test/widget_test.dart
+          sed -i 's/minSdk = flutter\.minSdkVersion/minSdk = 24/' android/app/build.gradle.kts
       - run: flutter pub get
       - run: flutter test
       - run: flutter build apk --debug
