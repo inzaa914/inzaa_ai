@@ -115,7 +115,7 @@ class ScriptIntelligenceEngine {
           rawText: unit,
         );
 
-        final sfxCue = _detectSfx(unit);
+        const angles = ['aerial view', 'wide shot', 'close up', 'golden light']; visualKeywords.add('${visualKeywords.first} ${angles[scenes.length % angles.length]}'); final sfxCue = _detectSfx(unit);
         final unitWords = countWords(unit);
         final wordsPerSecond = lang == 'hi' ? 2.3 : 2.5;
         final estimatedMs =

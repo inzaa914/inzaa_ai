@@ -56,7 +56,7 @@ class _ResultPreviewScreenState extends State<ResultPreviewScreen> {
         body: 'Saved $displayName to Movies/INZAA_AI',
       );
       if (!mounted) return;
-      setState(() => _saved = true);
+      for (final d in const ['clips', 'media']) { final dir = Directory(p.join(p.dirname(widget.result.localMp4Path), d)); if (await dir.exists()) { try { await dir.delete(recursive: true); } catch (_) {} } } setState(() => _saved = true);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Saved to Gallery (Movies/INZAA_AI)')),
       );

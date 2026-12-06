@@ -55,7 +55,7 @@ class VideoPipeline {
   }) async {
     final appDir = await getApplicationDocumentsDirectory();
     final root = p.join(appDir.path, 'inzaa_projects');
-    final projectId = _checkpoints.computeProjectId(script, format);
+    final projectId = _checkpoints.computeProjectId('$script::${selectedVoice?.provider}:${selectedVoice?.voiceId}', format);
     final workDir = p.join(root, projectId);
     final mediaDir = p.join(workDir, 'media');
     final audioDir = p.join(workDir, 'audio');
