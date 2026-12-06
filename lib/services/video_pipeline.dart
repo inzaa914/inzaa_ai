@@ -374,7 +374,6 @@ class VideoPipeline {
       final displayName =
           'INZAA_${format.aspectLabel.replaceAll(':', 'x')}_${DateTime.now().millisecondsSinceEpoch}.mp4';
       const galleryUri = ""; // manual save
-      );
       onProgress(
         const GenerationProgress(
           stage: GenerationStage.galleryExport,
