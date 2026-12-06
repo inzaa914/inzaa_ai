@@ -17,13 +17,13 @@ class AudioLibraryService {
     required String cacheDir,
   }) async {
     final query = switch (emotion) {
-      SceneEmotion.inspiring => 'ambient uplifting instrumental',
+      SceneEmotion.inspiring => 'soft piano instrumental',
       SceneEmotion.tense => 'deep underwater ambient drone',
       SceneEmotion.sad => 'soft piano melancholy',
       SceneEmotion.joyful => 'acoustic happy instrumental',
       SceneEmotion.urgent => 'electronic pulse minimal',
       SceneEmotion.historical => 'orchestral strings ambient',
-      SceneEmotion.calm => 'calm ambient acoustic',
+      SceneEmotion.calm => 'calm piano ambient',
     };
 
     return _fetchCopyrightSafeAudio(

@@ -115,7 +115,7 @@ class ScriptIntelligenceEngine {
           rawText: unit,
         );
 
-        const angles = ['aerial view', 'wide shot', 'close up', 'golden light']; visualKeywords.add('${visualKeywords.first} ${angles[scenes.length % angles.length]}'); final sfxCue = _detectSfx(unit);
+        const angles = ['aerial view', 'wide shot', 'close up', 'deep blue']; visualKeywords.add('${visualKeywords.first} ${angles[scenes.length % angles.length]}'); final sfxCue = _detectSfx(unit);
         final unitWords = countWords(unit);
         final wordsPerSecond = lang == 'hi' ? 2.3 : 2.5;
         final estimatedMs =
@@ -288,7 +288,7 @@ class ScriptIntelligenceEngine {
     'गांव': 'rural village',
     'जंगल': 'forest trees',
     'पहाड़': 'mountain landscape',
-    'समुद्र': 'underwater ocean','अंडरवॉटर': 'underwater ocean','धारा': 'ocean current','वैज्ञानिक': 'science laboratory','दुनिया': 'earth nature',
+    'समुद्र': 'underwater ocean','अंडरवॉटर': 'underwater ocean','धारा': 'ocean current','वैज्ञानिक': 'science laboratory','दुनिया': 'deep sea mystery','गहराई': 'deep ocean water','खारा': 'ocean current','खाड़ी': 'ocean coastline','नज़ारा': 'coral reef','सोचो': 'ocean horizon',
     'नदी': 'flowing river',
     'मंदिर': 'indian temple',
     'बाजार': 'street market',

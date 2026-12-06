@@ -28,8 +28,8 @@ class FfmpegCommandBuilder {
         '-i',
         asset.localPath!,
         '-vf',
-        'scale=$w:$h:force_original_aspect_ratio=increase,'
-            'crop=$w:$h,'
+        format == VideoFormat.shortVertical ? 'split[bg][fg];[bg]scale=$w:$h:force_original_aspect_ratio=increase,crop=$w:$h,boxblur=22:2[b];[fg]scale=$w:-2[f];[b][f]overlay=(W-w)/2:(H-h)/2,' : 'scale=$w:$h:force_original_aspect_ratio=increase,'
+            format == VideoFormat.shortVertical ? '' : 'crop=$w:$h,'
             "zoompan=z='min(zoom+0.0008,1.08)':d=$totalFrames:s=${w}x$h:fps=${format.fps},"
             'format=yuv420p',
         '-t',
@@ -54,8 +54,8 @@ class FfmpegCommandBuilder {
       '-t',
       durationSec,
       '-vf',
-      'scale=$w:$h:force_original_aspect_ratio=increase,'
-          'crop=$w:$h,'
+      format == VideoFormat.shortVertical ? 'split[bg][fg];[bg]scale=$w:$h:force_original_aspect_ratio=increase,crop=$w:$h,boxblur=22:2[b];[fg]scale=$w:-2[f];[b][f]overlay=(W-w)/2:(H-h)/2,' : 'scale=$w:$h:force_original_aspect_ratio=increase,'
+          format == VideoFormat.shortVertical ? '' : 'crop=$w:$h,'
           'fps=${format.fps},'
           'format=yuv420p',
       '-an',
@@ -178,7 +178,7 @@ class FfmpegCommandBuilder {
       final safeFonts = fontsDir.replaceAll("'", r"\'");
       args.addAll([
         '-vf',
-        "ass='$safeAss':fontsdir='$safeFonts'",
+        "subtitles=$assPath:fontsdir=$fontsDir",
         '-c:v',
         'libx264',
         '-preset',

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:ffmpeg_kit_flutter_new/ffmpeg_kit.dart';
+import 'package:ffmpeg_kit_flutter_new/ffmpeg_kit_config.dart';
 import 'package:ffmpeg_kit_flutter_new/return_code.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
@@ -66,6 +67,7 @@ class VideoPipeline {
     await Directory(audioDir).create(recursive: true);
     await Directory(clipsDir).create(recursive: true);
     await _materializeFonts(fontsDir);
+    await FFmpegKitConfig.setFontDirectoryList([fontsDir, '/system/fonts']);
 
     await _platform.setWakeLock(true);
     try {
@@ -177,7 +179,7 @@ class VideoPipeline {
       if (backgroundMusicEnabled) {
         final cache = p.join(appDir.path, 'inzaa_audio_cache');
         await Directory(cache).create(recursive: true);
-        bgm = await _audioLibrary.fetchBackgroundMusic(emotion: scenes.first.emotion, cacheDir: cache);
+        bgm = await _audioLibrary.fetchBackgroundMusic(emotion: scenes.fold>({}, (m, s) => m..update(s.emotion, (v) => v + 1, ifAbsent: () => 1)).entries.reduce((a, b) => a.value >= b.value ? a : b).key, cacheDir: cache);
         var ms = 0;
         for (final s in scenes) {
           if (s.sfxCue != null) {
