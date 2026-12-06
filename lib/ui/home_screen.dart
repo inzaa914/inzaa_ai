@@ -1,0 +1,270 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../engine/script_intelligence_engine.dart';
+import '../models/caption_style.dart';
+import '../models/generation_stage.dart';
+import '../models/video_format.dart';
+import '../services/video_pipeline.dart';
+import 'api_settings_screen.dart';
+import 'caption_studio_sheet.dart';
+import 'result_preview_screen.dart';
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  static const _kCaptionConfigKey = 'inzaa_caption_config_v1';
+
+  final _scriptController = TextEditingController();
+  final _pipeline = VideoPipeline();
+
+  bool _captionsEnabled = true;
+  bool _backgroundMusicEnabled = true;
+  VideoFormat _format = VideoFormat.shortVertical;
+  CaptionConfig _captionConfig = const CaptionConfig();
+
+  int _wordCount = 0;
+  bool _isGenerating = false;
+  GenerationProgress? _progress;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCaptionConfig();
+  }
+
+  @override
+  void dispose() {
+    _scriptController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadCaptionConfig() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_kCaptionConfigKey);
+    if (raw == null) return;
+    try {
+      setState(() {
+        _captionConfig = CaptionConfig.fromJson(
+          jsonDecode(raw) as Map<String, dynamic>,
+        );
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _saveCaptionConfig(CaptionConfig config) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kCaptionConfigKey, jsonEncode(config.toJson()));
+    setState(() => _captionConfig = config);
+  }
+
+  void _onScriptChanged(String value) {
+    final words = value
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .toList();
+
+    if (words.length > ScriptIntelligenceEngine.maxWords) {
+      final trimmed = words.take(ScriptIntelligenceEngine.maxWords).join(' ');
+      _scriptController.value = TextEditingValue(
+        text: trimmed,
+        selection: TextSelection.collapsed(offset: trimmed.length),
+      );
+      setState(() => _wordCount = ScriptIntelligenceEngine.maxWords);
+      return;
+    }
+    setState(() => _wordCount = words.length);
+  }
+
+  Future<void> _openCaptionStudio() async {
+    final updated = await showModalBottomSheet<CaptionConfig>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => CaptionStudioSheet(initial: _captionConfig),
+    );
+    if (updated != null) {
+      await _saveCaptionConfig(updated);
+    }
+  }
+
+  Future<void> _openApiSettings() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const ApiSettingsScreen()),
+    );
+  }
+
+  Future<void> _generate() async {
+    final script = _scriptController.text.trim();
+    if (script.isEmpty || _isGenerating) return;
+
+    setState(() {
+      _isGenerating = true;
+      _progress = const GenerationProgress(
+        stage: GenerationStage.scriptAnalysis,
+        completedUnits: 0,
+        totalUnits: 1,
+        detail: 'Starting pipeline...',
+      );
+    });
+
+    try {
+      final result = await _pipeline.run(
+        script: script,
+        format: _format,
+        captionsEnabled: _captionsEnabled,
+        captionConfig: _captionConfig,
+        backgroundMusicEnabled: _backgroundMusicEnabled,
+        onProgress: (p) {
+          if (mounted) setState(() => _progress = p);
+        },
+      );
+
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ResultPreviewScreen(result: result),
+        ),
+      );
+    } catch (err) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Paused safely (progress preserved): $err',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isGenerating = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('INZAA AI'),
+        actions: [
+          IconButton(
+            tooltip: 'Caption Styles',
+            icon: const Icon(Icons.subtitles_outlined),
+            onPressed: _isGenerating ? null : _openCaptionStudio,
+          ),
+          IconButton(
+            tooltip: 'Voice API Settings',
+            icon: const Icon(Icons.key_outlined),
+            onPressed: _isGenerating ? null : _openApiSettings,
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _scriptController,
+                  enabled: !_isGenerating,
+                  maxLines: null,
+                  expands: true,
+                  textAlignVertical: TextAlignVertical.top,
+                  onChanged: _onScriptChanged,
+                  decoration: const InputDecoration(
+                    hintText: 'Paste Hindi or English script (max 6,000 words)...',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  '$_wordCount / ${ScriptIntelligenceEngine.maxWords} words',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+              const SizedBox(height: 12),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Captions'),
+                value: _captionsEnabled,
+                onChanged: _isGenerating
+                    ? null
+                    : (v) => setState(() => _captionsEnabled = v),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Background Music'),
+                value: _backgroundMusicEnabled,
+                onChanged: _isGenerating
+                    ? null
+                    : (v) => setState(() => _backgroundMusicEnabled = v),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: ChoiceChip(
+                      label: const Center(
+                        child: Text('SHORT VIDEO (9:16)'),
+                      ),
+                      selected: _format == VideoFormat.shortVertical,
+                      onSelected: _isGenerating
+                          ? null
+                          : (_) => setState(
+                                () => _format = VideoFormat.shortVertical,
+                              ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ChoiceChip(
+                      label: const Center(
+                        child: Text('LONG VIDEO (16:9)'),
+                      ),
+                      selected: _format == VideoFormat.longHorizontal,
+                      onSelected: _isGenerating
+                          ? null
+                          : (_) => setState(
+                                () => _format = VideoFormat.longHorizontal,
+                              ),
+                    ),
+                  ),
+                ],
+              ),
+              if (_progress != null && _isGenerating) ...[
+                const SizedBox(height: 14),
+                LinearProgressIndicator(value: _progress!.overallFraction),
+                const SizedBox(height: 6),
+                Text(
+                  '${_progress!.stage.label}: ${_progress!.detail}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: (_isGenerating || _wordCount == 0) ? null : _generate,
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                ),
+                child: Text(_isGenerating ? 'GENERATING...' : 'GENERATE VIDEO'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
