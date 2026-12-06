@@ -9,7 +9,7 @@ class StockMediaService {
   StockMediaService({http.Client? client}) : _client = client ?? http.Client();
   final http.Client _client;
   static const _pexelsProxy = String.fromEnvironment('INZAA_PEXELS_PROXY_URL');
-  static const _pixabayProxy = String.fromEnvironment('INZAA_PIXABAY_PROXY_URL');
+  static const _pixabayKey = String.fromEnvironment('INZAA_PIXABAY_KEY');
   static const _ua = 'INZAA-AI/1.0 (Android)';
 
   Future<StockMediaAsset> resolveAndDownload({
@@ -23,7 +23,7 @@ class StockMediaService {
     final candidates = <StockMediaAsset>[];
     for (final q in [...visualKeywords, 'ocean water', 'nature landscape', 'earth view'].take(4)) {
       candidates.addAll(await _proxy(q, orient, usedUrls));
-      candidates.addAll(await _nasa(q, usedUrls));
+      candidates.addAll(await _pixabay(q, usedUrls)); candidates.addAll(await _nasa(q, usedUrls));
       candidates.addAll(await _openverse(q, usedUrls));
       candidates.addAll(await _wikimedia(q, usedUrls));
       if (candidates.length >= 6) break;
@@ -48,7 +48,7 @@ class StockMediaService {
     final out = <StockMediaAsset>[];
     for (final (name, base) in [
       if (_pexelsProxy.isNotEmpty) ('Pexels', _pexelsProxy),
-      if (_pixabayProxy.isNotEmpty) ('Pixabay', _pixabayProxy),
+      
     ]) {
       try {
         final uri = Uri.parse(base).replace(queryParameters: {'q': q, 'type': 'video', 'orientation': orient});
