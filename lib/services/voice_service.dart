@@ -1,13 +1,28 @@
-import 'dart:typed_data';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
-import 'package:flutter_tts/flutter_tts.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import '../engine/word_aligner.dart';
 import '../models/scene_plan.dart';
 import 'voice_settings_store.dart';
+
+class VoiceOption {
+  const VoiceOption({
+    required this.provider,
+    required this.providerLabel,
+    required this.voiceId,
+    required this.name,
+  });
+
+  /// 'cartesia', 'elevenlabs', or 'default'
+  final String provider;
+  final String providerLabel;
+  final String voiceId;
+  final String name;
+}
 
 class SynthesizedSpeech {
   const SynthesizedSpeech({
@@ -26,25 +41,155 @@ class SynthesizedSpeech {
 class VoiceService {
   VoiceService({
     http.Client? client,
-    FlutterTts? localTts,
     WavEnergyWordAligner? aligner,
   })  : _client = client ?? http.Client(),
-        _localTts = localTts ?? FlutterTts(),
         _aligner = aligner ?? WavEnergyWordAligner();
 
   final http.Client _client;
-  final FlutterTts _localTts;
   final WavEnergyWordAligner _aligner;
 
+  static const _platform = MethodChannel('com.inzaa.ai/platform');
   static const _defaultElevenLabsVoiceId = 'EXAVITQu4vr4xnSDxMaL';
   static const _defaultCartesiaVoiceId = '694f9389-aac1-45b6-b726-9d9369183238';
+
+  static const List<VoiceOption> fallbackDefaults = [
+    VoiceOption(
+      provider: 'default',
+      providerLabel: 'Default (Free Local)',
+      voiceId: 'hi',
+      name: 'Hindi Default',
+    ),
+    VoiceOption(
+      provider: 'default',
+      providerLabel: 'Default (Free Local)',
+      voiceId: 'en',
+      name: 'English Default',
+    ),
+  ];
+
+  Future<List<VoiceOption>> fetchAvailableVoices(VoiceSettings settings) async {
+    final results = <VoiceOption>[];
+
+    if (settings.cartesiaApiKey.isNotEmpty) {
+      results.addAll(await _fetchCartesiaVoices(settings.cartesiaApiKey));
+    }
+    if (settings.elevenLabsApiKey.isNotEmpty) {
+      results.addAll(await _fetchElevenLabsVoices(settings.elevenLabsApiKey));
+    }
+
+    results.addAll(fallbackDefaults);
+    return results;
+  }
+
+  Future<List<VoiceOption>> _fetchCartesiaVoices(String apiKey) async {
+    try {
+      final res = await _client
+          .get(
+            Uri.parse('https://api.cartesia.ai/voices'),
+            headers: {
+              'X-API-Key': apiKey,
+              'Cartesia-Version': '2024-06-10',
+            },
+          )
+          .timeout(const Duration(seconds: 15));
+      if (res.statusCode != 200) return const [];
+
+      final decoded = jsonDecode(res.body);
+      final list = decoded is List
+          ? decoded
+          : (decoded is Map<String, dynamic>
+              ? (decoded['data'] as List? ?? const [])
+              : const []);
+
+      return list
+          .whereType()
+          .map((raw) {
+            final id = '${raw['id'] ?? ''}';
+            final name = '${raw['name'] ?? id}';
+            return VoiceOption(
+              provider: 'cartesia',
+              providerLabel: 'Cartesia',
+              voiceId: id,
+              name: name,
+            );
+          })
+          .where((v) => v.voiceId.isNotEmpty)
+          .take(30)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<List<VoiceOption>> _fetchElevenLabsVoices(String apiKey) async {
+    try {
+      final res = await _client
+          .get(
+            Uri.parse('https://api.elevenlabs.io/v1/voices'),
+            headers: {'xi-api-key': apiKey},
+          )
+          .timeout(const Duration(seconds: 15));
+      if (res.statusCode != 200) return const [];
+
+      final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+      final list = decoded['voices'] as List? ?? const [];
+
+      return list
+          .whereType()
+          .map((raw) {
+            final id = '${raw['voice_id'] ?? ''}';
+            final name = '${raw['name'] ?? id}';
+            return VoiceOption(
+              provider: 'elevenlabs',
+              providerLabel: 'ElevenLabs',
+              voiceId: id,
+              name: name,
+            );
+          })
+          .where((v) => v.voiceId.isNotEmpty)
+          .take(30)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
 
   Future<SynthesizedSpeech> synthesizeScene({
     required String text,
     required String languageCode,
     required VoiceSettings settings,
     required String outputWavPath,
+    VoiceOption? selectedVoice,
   }) async {
+    if (selectedVoice != null) {
+      if (selectedVoice.provider == 'cartesia' &&
+          settings.cartesiaApiKey.isNotEmpty) {
+        final hit = await _tryCartesia(
+          text: text,
+          languageCode: languageCode,
+          apiKey: settings.cartesiaApiKey,
+          voiceId: selectedVoice.voiceId,
+          outputWavPath: outputWavPath,
+        );
+        if (hit != null) return hit;
+      } else if (selectedVoice.provider == 'elevenlabs' &&
+          settings.elevenLabsApiKey.isNotEmpty) {
+        final hit = await _tryElevenLabs(
+          text: text,
+          apiKey: settings.elevenLabsApiKey,
+          voiceId: selectedVoice.voiceId,
+          outputWavPath: outputWavPath,
+        );
+        if (hit != null) return hit;
+      } else if (selectedVoice.provider == 'default') {
+        return _synthesizeLocalTts(
+          text: text,
+          languageCode: selectedVoice.voiceId,
+          outputWavPath: outputWavPath,
+        );
+      }
+    }
+
     final ordered = settings.preferredProvider == VoiceProvider.cartesia
         ? [VoiceProvider.cartesia, VoiceProvider.elevenLabs]
         : [VoiceProvider.elevenLabs, VoiceProvider.cartesia];
@@ -56,6 +201,7 @@ class VoiceService {
           text: text,
           languageCode: languageCode,
           apiKey: settings.cartesiaApiKey,
+          voiceId: _defaultCartesiaVoiceId,
           outputWavPath: outputWavPath,
         );
         if (result != null) return result;
@@ -66,6 +212,7 @@ class VoiceService {
         final result = await _tryElevenLabs(
           text: text,
           apiKey: settings.elevenLabsApiKey,
+          voiceId: _defaultElevenLabsVoiceId,
           outputWavPath: outputWavPath,
         );
         if (result != null) return result;
@@ -83,6 +230,7 @@ class VoiceService {
     required String text,
     required String languageCode,
     required String apiKey,
+    required String voiceId,
     required String outputWavPath,
   }) async {
     try {
@@ -97,7 +245,7 @@ class VoiceService {
             body: jsonEncode({
               'model_id': 'sonic-multilingual',
               'transcript': text,
-              'voice': {'mode': 'id', 'id': _defaultCartesiaVoiceId},
+              'voice': {'mode': 'id', 'id': voiceId},
               'language': languageCode == 'hi' ? 'hi' : 'en',
               'output_format': {
                 'container': 'wav',
@@ -108,12 +256,6 @@ class VoiceService {
           )
           .timeout(const Duration(seconds: 25));
 
-      if (response.statusCode == 401 ||
-          response.statusCode == 402 ||
-          response.statusCode == 429 ||
-          response.statusCode >= 500) {
-        return null;
-      }
       if (response.statusCode != 200 || response.bodyBytes.length < 44) {
         return null;
       }
@@ -137,11 +279,12 @@ class VoiceService {
   Future<SynthesizedSpeech?> _tryElevenLabs({
     required String text,
     required String apiKey,
+    required String voiceId,
     required String outputWavPath,
   }) async {
     try {
       final uri = Uri.parse(
-        'https://api.elevenlabs.io/v1/text-to-speech/$_defaultElevenLabsVoiceId/with-timestamps'
+        'https://api.elevenlabs.io/v1/text-to-speech/$voiceId/with-timestamps'
         '?output_format=pcm_24000',
       );
       final response = await _client
@@ -158,12 +301,6 @@ class VoiceService {
           )
           .timeout(const Duration(seconds: 30));
 
-      if (response.statusCode == 401 ||
-          response.statusCode == 402 ||
-          response.statusCode == 429 ||
-          response.statusCode >= 500) {
-        return null;
-      }
       if (response.statusCode != 200) return null;
 
       final payload = jsonDecode(response.body) as Map<String, dynamic>;
@@ -194,27 +331,21 @@ class VoiceService {
     required String languageCode,
     required String outputWavPath,
   }) async {
-    await _localTts.awaitSpeakCompletion(true);
-    await _localTts.awaitSynthCompletion(true);
-    await _localTts.setLanguage(languageCode == 'hi' ? 'hi-IN' : 'en-IN');
-    await _localTts.setSpeechRate(0.48);
-    await _localTts.setPitch(1.0);
-
-    final synthResult = await _localTts.synthesizeToFile(text, outputWavPath);
+    await _platform.invokeMethod<bool>('synthesizeLocalTts', {
+      'text': text,
+      'languageCode': languageCode,
+      'outputPath': outputWavPath,
+    });
     final outFile = File(outputWavPath);
-    if (synthResult != 1 || !await outFile.exists()) {
-      throw StateError(
-        'Free local TTS could not synthesize audio. Install Hindi/English '
-        'voice data in Android Text-to-Speech settings and resume.',
-      );
+    if (!await outFile.exists()) {
+      throw StateError('Free local TTS fallback did not write audio.');
     }
-
     final aligned = await _aligner.alignWav(wavPath: outputWavPath, text: text);
     return SynthesizedSpeech(
       audioPath: outputWavPath,
       durationMs: aligned.durationMs,
       wordTimestamps: aligned.timestamps,
-      providerUsed: 'Local Android TTS',
+      providerUsed: 'Default (Free Local)',
     );
   }
 

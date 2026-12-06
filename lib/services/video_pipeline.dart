@@ -69,6 +69,7 @@ class VideoPipeline {
     required bool captionsEnabled,
     required CaptionConfig captionConfig,
     required bool backgroundMusicEnabled,
+    VoiceOption? selectedVoice,
     required void Function(GenerationProgress progress) onProgress,
   }) async {
     final appDir = await getApplicationDocumentsDirectory();
@@ -208,6 +209,7 @@ class VideoPipeline {
             languageCode: scene.languageCode,
             settings: voiceSettings,
             outputWavPath: wavOut,
+            selectedVoice: selectedVoice,
           );
           scenes[i] = scene.copyWith(
             audioPath: speech.audioPath,

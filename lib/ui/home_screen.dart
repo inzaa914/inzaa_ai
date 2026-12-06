@@ -1,3 +1,5 @@
+import 'voice_picker_sheet.dart';
+import '../services/voice_service.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -104,6 +106,11 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _generate() async {
     final script = _scriptController.text.trim();
     if (script.isEmpty || _isGenerating) return;
+    final selectedVoice = await showModalBottomSheet<VoiceOption>(
+      context: context,
+      builder: (_) => const VoicePickerSheet(),
+    );
+    if (selectedVoice == null || !mounted) return;
 
     setState(() {
       _isGenerating = true;
@@ -122,6 +129,7 @@ class _HomeScreenState extends State<HomeScreen> {
         captionsEnabled: _captionsEnabled,
         captionConfig: _captionConfig,
         backgroundMusicEnabled: _backgroundMusicEnabled,
+        selectedVoice: selectedVoice,
         onProgress: (p) {
           if (mounted) setState(() => _progress = p);
         },
