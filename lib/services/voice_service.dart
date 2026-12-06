@@ -91,7 +91,7 @@ class VoiceService {
               'Cartesia-Version': '2024-06-10',
             },
           )
-          .timeout(const Duration(seconds: 15));
+          .timeout(const Duration(seconds: 5));
       if (res.statusCode != 200) return const [];
 
       final decoded = jsonDecode(res.body);
@@ -128,7 +128,7 @@ class VoiceService {
             Uri.parse('https://api.elevenlabs.io/v1/voices'),
             headers: {'xi-api-key': apiKey},
           )
-          .timeout(const Duration(seconds: 15));
+          .timeout(const Duration(seconds: 5));
       if (res.statusCode != 200) return const [];
 
       final decoded = jsonDecode(res.body) as Map<String, dynamic>;

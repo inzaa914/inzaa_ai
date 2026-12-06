@@ -7,7 +7,9 @@ import android.content.Context
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.content.Intent
 import android.os.PowerManager
+import androidx.core.content.ContextCompat
 import android.provider.MediaStore
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -208,10 +210,12 @@ class MainActivity : FlutterActivity() {
             }
             if (wakeLock?.isHeld == false) {
                 wakeLock?.acquire(45 * 60 * 1000L)
+            ContextCompat.startForegroundService(this, Intent(this, RenderForegroundService::class.java))
             }
         } else {
             if (wakeLock?.isHeld == true) {
                 wakeLock?.release()
+            stopService(Intent(this, RenderForegroundService::class.java))
             }
         }
     }

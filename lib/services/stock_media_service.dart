@@ -36,8 +36,6 @@ class StockMediaService {
       final nasaVideo = await _searchNasaVideo(keyword, usedUrls);
       if (nasaVideo != null) return nasaVideo;
 
-      final commonsVideo = await _searchWikimediaHdVideo(keyword, usedUrls);
-      if (commonsVideo != null) return commonsVideo;
     }
 
     for (final keyword in visualKeywords) {
@@ -320,7 +318,7 @@ class StockMediaService {
         'page',
         'poster',
         'newspaper',
-        'painting',
+        'painting','night','dark','black','eclipse','monochrome',
       ];
 
       for (final page in pages.values) {
