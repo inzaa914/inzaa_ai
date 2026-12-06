@@ -89,7 +89,7 @@ class ScriptIntelligenceEngine {
     var carryEmotion = SceneEmotion.calm;
 
     final targetWordsPerScene =
-        format == VideoFormat.shortVertical ? 24 : 42;
+        format == VideoFormat.shortVertical ? 11 : 36;
 
     for (var chunkIdx = 0; chunkIdx < chunks.length; chunkIdx++) {
       final sentences = _splitSentences(chunks[chunkIdx]);

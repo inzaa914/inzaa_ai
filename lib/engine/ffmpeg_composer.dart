@@ -17,10 +17,7 @@ class FfmpegCommandBuilder {
     final h = format.height;
 
     final fit = format == VideoFormat.shortVertical
-        ? 'split[bg][fg];'
-            '[bg]scale=$w:$h:force_original_aspect_ratio=increase,crop=$w:$h,boxblur=22:2[b];'
-            '[fg]scale=$w:-2[f];'
-            '[b][f]overlay=(W-w)/2:(H-h)/2'
+        ? 'scale=$w:$h:force_original_aspect_ratio=increase,crop=$w:$h'
         : 'scale=$w:$h:force_original_aspect_ratio=increase,crop=$w:$h';
 
     if (asset.mediaType == StockMediaType.image) {

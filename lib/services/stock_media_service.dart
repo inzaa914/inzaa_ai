@@ -23,7 +23,7 @@ class StockMediaService {
     final candidates = <StockMediaAsset>[];
     for (final q in [...visualKeywords, 'ocean water', 'nature landscape', 'earth view'].take(4)) {
       candidates.addAll(await _pexels(q, orient, usedUrls));
-      candidates.addAll(await _pixabay(q, usedUrls));
+      candidates.addAll(await _pixabay(q, orient, usedUrls));
       candidates.addAll(await _nasa(q, usedUrls));
       candidates.addAll(await _openverse(q, usedUrls));
       candidates.addAll(await _wikimedia(q, usedUrls));
@@ -62,19 +62,22 @@ class StockMediaService {
     return out;
   }
 
-  Future<List<StockMediaAsset>> _pixabay(String q, Set<String> used) async {
+  Future<List<StockMediaAsset>> _pixabay(String q, String orient, Set<String> used) async {
     final out = <StockMediaAsset>[];
     if (_pixabayKey.isEmpty) return out;
     try {
-      final uri = Uri.https('pixabay.com', '/api/videos/', {'key': _pixabayKey, 'q': q, 'per_page': '5'});
+      final uri = Uri.https('pixabay.com', '/api/videos/', {'key': _pixabayKey, 'q': q, 'per_page': '12'});
       final r = await _client.get(uri).timeout(const Duration(seconds: 8));
       if (r.statusCode != 200) return out;
       for (final raw in ((jsonDecode(r.body) as Map)['hits'] as List? ?? const [])) {
         final h = raw as Map;
         final vids = h['videos'] as Map?;
-        final u = (vids?['medium']?['url'] as String?) ?? (vids?['small']?['url'] as String?);
+        final v = (vids?['medium'] as Map?) ?? (vids?['small'] as Map?);
+        final u = v?['url'] as String?;
         if (u != null && !used.contains(u)) {
-          out.add(StockMediaAsset(provider: 'Pixabay', mediaType: StockMediaType.video, downloadUrl: u, license: 'Pixabay Free', attribution: '${h['user'] ?? 'Pixabay'} (Pixabay)'));
+          final item = StockMediaAsset(provider: 'Pixabay', mediaType: StockMediaType.video, downloadUrl: u, license: 'Pixabay Free', attribution: '${h['user'] ?? 'Pixabay'} (Pixabay)');
+          final isVert = ((v?['height'] as num?) ?? 0) >= ((v?['width'] as num?) ?? 1);
+          if (orient == 'portrait' && isVert) { out.insert(0, item); } else { out.add(item); }
         }
       }
     } catch (_) {}

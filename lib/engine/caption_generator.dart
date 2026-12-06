@@ -15,7 +15,7 @@ class CaptionGenerator {
       CaptionPosition.top => 8,
     };
 
-    final marginV = format == VideoFormat.shortVertical ? 260 : 80;
+    final marginV = format == VideoFormat.shortVertical ? 340 : 80;
     final primaryAss = _hexToAss(config.effectivePrimaryHex);
     final highlightAss = _hexToAss(config.effectiveHighlightHex);
     final outlineAss = _hexToAss(preset.outlineHex);

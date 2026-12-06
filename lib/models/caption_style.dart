@@ -70,7 +70,7 @@ class CaptionStylePreset {
       highlightHex: '#FFD54F',
       outlineHex: '#121212',
       backHex: '#99000000',
-      fontSize: 54,
+      fontSize: 60,
       bold: true,
       borderStyle: 1,
       outlineWidth: 3.0,
