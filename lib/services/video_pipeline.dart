@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:ffmpeg_kit_flutter_new/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter_new/return_code.dart';
@@ -33,35 +34,15 @@ class PipelineResult {
 }
 
 class VideoPipeline {
-  VideoPipeline({
-    ScriptIntelligenceEngine? intelligence,
-    StockMediaService? stockMedia,
-    VoiceService? voice,
-    VoiceSettingsStore? voiceSettings,
-    CaptionGenerator? captions,
-    AudioLibraryService? audioLibrary,
-    FfmpegCommandBuilder? ffmpegBuilder,
-    ProjectCheckpointStore? checkpoints,
-    PlatformBridge? platform,
-  })  : _intelligence = intelligence ?? ScriptIntelligenceEngine(),
-        _stockMedia = stockMedia ?? StockMediaService(),
-        _voice = voice ?? VoiceService(),
-        _voiceSettings = voiceSettings ?? VoiceSettingsStore(),
-        _captions = captions ?? CaptionGenerator(),
-        _audioLibrary = audioLibrary ?? AudioLibraryService(),
-        _ffmpegBuilder = ffmpegBuilder ?? FfmpegCommandBuilder(),
-        _checkpoints = checkpoints ?? ProjectCheckpointStore(),
-        _platform = platform ?? PlatformBridge();
-
-  final ScriptIntelligenceEngine _intelligence;
-  final StockMediaService _stockMedia;
-  final VoiceService _voice;
-  final VoiceSettingsStore _voiceSettings;
-  final CaptionGenerator _captions;
-  final AudioLibraryService _audioLibrary;
-  final FfmpegCommandBuilder _ffmpegBuilder;
-  final ProjectCheckpointStore _checkpoints;
-  final PlatformBridge _platform;
+  final _intelligence = ScriptIntelligenceEngine();
+  final _stockMedia = StockMediaService();
+  final _voice = VoiceService();
+  final _voiceSettings = VoiceSettingsStore();
+  final _captions = CaptionGenerator();
+  final _audioLibrary = AudioLibraryService();
+  final _ffmpeg = FfmpegCommandBuilder();
+  final _checkpoints = ProjectCheckpointStore();
+  final _platform = PlatformBridge();
 
   Future<PipelineResult> run({
     required String script,
@@ -73,9 +54,9 @@ class VideoPipeline {
     required void Function(GenerationProgress progress) onProgress,
   }) async {
     final appDir = await getApplicationDocumentsDirectory();
-    final projectsRoot = p.join(appDir.path, 'inzaa_projects');
+    final root = p.join(appDir.path, 'inzaa_projects');
     final projectId = _checkpoints.computeProjectId(script, format);
-    final workDir = p.join(projectsRoot, projectId);
+    final workDir = p.join(root, projectId);
     final mediaDir = p.join(workDir, 'media');
     final audioDir = p.join(workDir, 'audio');
     final clipsDir = p.join(workDir, 'clips');
@@ -88,312 +69,167 @@ class VideoPipeline {
 
     await _platform.setWakeLock(true);
     try {
-      // 1 & 2. Script Analysis + Scene Creation (resumes from checkpoint if present)
-      var checkpoint = await _checkpoints.load(projectsRoot, projectId);
+      final saved = await _checkpoints.load(root, projectId);
       List<ScenePlan> scenes;
-
-      if (checkpoint != null && checkpoint.scenes.isNotEmpty) {
-        scenes = checkpoint.scenes;
-        onProgress(
-          GenerationProgress(
-            stage: GenerationStage.scriptAnalysis,
-            completedUnits: 1,
-            totalUnits: 1,
-            detail: 'Resumed saved analysis (${scenes.length} scenes)',
-          ),
-        );
-        onProgress(
-          GenerationProgress(
-            stage: GenerationStage.sceneCreation,
-            completedUnits: scenes.length,
-            totalUnits: scenes.length,
-            detail: 'Loaded ${scenes.length} scenes from checkpoint',
-          ),
-        );
+      if (saved != null && saved.scenes.isNotEmpty) {
+        scenes = saved.scenes;
       } else {
-        final analysis = _intelligence.analyze(
+        final res = _intelligence.analyze(
           rawScript: script,
           format: format,
-          onChunkProgress: (done, total) {
-            onProgress(
-              GenerationProgress(
-                stage: GenerationStage.scriptAnalysis,
-                completedUnits: done,
-                totalUnits: total,
-                detail: 'Analyzed chunk $done of $total',
-              ),
-            );
-          },
+          onChunkProgress: (d, t) => onProgress(GenerationProgress(
+            stage: GenerationStage.scriptAnalysis,
+            completedUnits: d,
+            totalUnits: t,
+            detail: 'Chunk $d/$t',
+          )),
         );
-        scenes = analysis.scenes;
-        await _checkpoints.save(
-          projectsRoot,
-          ProjectCheckpoint(projectId: projectId, format: format, scenes: scenes),
-        );
-        onProgress(
-          GenerationProgress(
-            stage: GenerationStage.sceneCreation,
-            completedUnits: scenes.length,
-            totalUnits: scenes.length,
-            detail: 'Built ${scenes.length} scenes (${analysis.dominantLanguage.toUpperCase()})',
-          ),
-        );
+        scenes = res.scenes;
+        await _checkpoints.save(root, ProjectCheckpoint(projectId: projectId, format: format, scenes: scenes));
       }
+      onProgress(GenerationProgress(
+        stage: GenerationStage.sceneCreation,
+        completedUnits: scenes.length,
+        totalUnits: scenes.length,
+        detail: '${scenes.length} scenes',
+      ));
 
-      // 3. Visual Search
-      final usedUrls = scenes
-          .map((s) => s.mediaAsset?.downloadUrl)
-          .whereType<String>()
-          .toSet();
-
-      for (var i = 0; i < scenes.length; i++) {
-        if (scenes[i].mediaAsset == null) {
-          final found = await _stockMedia.findBestAsset(
-            visualKeywords: scenes[i].visualKeywords,
-            format: format,
-            usedUrls: usedUrls,
-          );
-          usedUrls.add(found.downloadUrl);
-          scenes[i] = scenes[i].copyWith(mediaAsset: found);
-          await _checkpoints.save(
-            projectsRoot,
-            ProjectCheckpoint(projectId: projectId, format: format, scenes: scenes),
-          );
-        }
-        onProgress(
-          GenerationProgress(
-            stage: GenerationStage.visualSearch,
-            completedUnits: i + 1,
-            totalUnits: scenes.length,
-            detail: 'Matched scene ${i + 1}/${scenes.length} (${scenes[i].mediaAsset!.provider})',
-          ),
-        );
-      }
-
-      // 4. Video Downloads
-      for (var i = 0; i < scenes.length; i++) {
-        final asset = scenes[i].mediaAsset!;
-        if (asset.localPath == null || !await File(asset.localPath!).exists()) {
-          final downloaded = await _stockMedia.downloadAsset(
-            asset: asset,
-            targetDir: mediaDir,
-            sceneIndex: i,
-          );
-          scenes[i] = scenes[i].copyWith(mediaAsset: downloaded);
-          await _checkpoints.save(
-            projectsRoot,
-            ProjectCheckpoint(projectId: projectId, format: format, scenes: scenes),
-          );
-        }
-        onProgress(
-          GenerationProgress(
-            stage: GenerationStage.videoDownloads,
-            completedUnits: i + 1,
-            totalUnits: scenes.length,
-            detail: 'Downloaded visual ${i + 1}/${scenes.length}',
-          ),
-        );
-      }
-
-      // 5. Voice Generation
       final voiceSettings = await _voiceSettings.load();
       for (var i = 0; i < scenes.length; i++) {
-        final scene = scenes[i];
-        final existingAudio = scene.audioPath;
-        if (existingAudio == null ||
-            !await File(existingAudio).exists() ||
-            scene.wordTimestamps.isEmpty) {
-          final wavOut = p.join(audioDir, 'scene_$i.wav');
+        final s = scenes[i];
+        if (s.audioPath == null || !await File(s.audioPath!).exists() || s.wordTimestamps.isEmpty) {
           final speech = await _voice.synthesizeScene(
-            text: scene.narrationText,
-            languageCode: scene.languageCode,
+            text: s.narrationText,
+            languageCode: s.languageCode,
             settings: voiceSettings,
-            outputWavPath: wavOut,
+            outputWavPath: p.join(audioDir, 'scene_$i.wav'),
             selectedVoice: selectedVoice,
           );
-          scenes[i] = scene.copyWith(
+          scenes[i] = s.copyWith(
             audioPath: speech.audioPath,
             actualDurationMs: speech.durationMs,
             wordTimestamps: speech.wordTimestamps,
           );
-          await _checkpoints.save(
-            projectsRoot,
-            ProjectCheckpoint(projectId: projectId, format: format, scenes: scenes),
-          );
+          await _checkpoints.save(root, ProjectCheckpoint(projectId: projectId, format: format, scenes: scenes));
         }
-        onProgress(
-          GenerationProgress(
-            stage: GenerationStage.voiceGeneration,
-            completedUnits: i + 1,
-            totalUnits: scenes.length,
-            detail: 'Voiced scene ${i + 1}/${scenes.length}',
-          ),
-        );
+        onProgress(GenerationProgress(
+          stage: GenerationStage.voiceGeneration,
+          completedUnits: i + 1,
+          totalUnits: scenes.length,
+          detail: 'Voice ${i + 1}/${scenes.length}',
+        ));
       }
 
-      // 6. Caption Generation
       final assPath = p.join(workDir, 'captions.ass');
       if (captionsEnabled) {
-        final assContent = _captions.generateAss(
-          scenes: scenes,
-          config: captionConfig,
-          format: format,
+        await File(assPath).writeAsString(
+          _captions.generateAss(scenes: scenes, config: captionConfig, format: format),
+          flush: true,
         );
-        await File(assPath).writeAsString(assContent, flush: true);
       }
-      onProgress(
-        GenerationProgress(
-          stage: GenerationStage.captionGeneration,
-          completedUnits: 1,
-          totalUnits: 1,
-          detail: captionsEnabled
-              ? 'Aligned ${captionConfig.preset.name} captions'
-              : 'Captions turned OFF',
-        ),
-      );
+      onProgress(GenerationProgress(
+        stage: GenerationStage.captionGeneration,
+        completedUnits: 1,
+        totalUnits: 1,
+        detail: captionsEnabled ? captionConfig.preset.name : 'OFF',
+      ));
 
-      // 7. Audio Mixing (strictly skips both BGM and SFX when toggle is OFF)
-      final narrationListPath = p.join(audioDir, 'narration.txt');
-      await File(narrationListPath).writeAsString(
-        scenes.map((s) => "file '${s.audioPath!}'").join('\n'),
-        flush: true,
-      );
-      final narrationConcatPath = p.join(audioDir, 'narration_full.wav');
-      await _runFfmpeg([
-        '-y',
-        '-f',
-        'concat',
-        '-safe',
-        '0',
-        '-i',
-        narrationListPath,
-        '-ar',
-        '44100',
-        '-ac',
-        '2',
-        narrationConcatPath,
-      ]);
-
-      String? bgmPath;
-      final sfxEvents = <({String path, int offsetMs})>[];
-      if (backgroundMusicEnabled) {
-        final cacheDir = p.join(appDir.path, 'inzaa_audio_cache');
-        await Directory(cacheDir).create(recursive: true);
-        bgmPath = await _audioLibrary.fetchBackgroundMusic(
-          emotion: scenes.first.emotion,
-          cacheDir: cacheDir,
-        );
-        var offsetMs = 0;
-        for (final scene in scenes) {
-          if (scene.sfxCue != null) {
-            final sfxPath = await _audioLibrary.fetchSfx(
-              sfxCue: scene.sfxCue!,
-              cacheDir: cacheDir,
-            );
-            if (sfxPath != null) {
-              sfxEvents.add((path: sfxPath, offsetMs: offsetMs));
-            }
+      final usedUrls = scenes.map((s) => s.mediaAsset?.downloadUrl).whereType<String>().toSet();
+      var done = 0;
+      for (var start = 0; start < scenes.length; start += 3) {
+        final end = min(scenes.length, start + 3);
+        final batch = <Future<void>>[];
+        for (var i = start; i < end; i++) {
+          final m = scenes[i].mediaAsset;
+          if (m != null && m.localPath != null && await File(m.localPath!).exists()) {
+            done++;
+            continue;
           }
-          offsetMs += scene.effectiveDurationMs;
+          batch.add(() async {
+            final asset = await _stockMedia.resolveAndDownload(
+              visualKeywords: scenes[i].visualKeywords,
+              format: format,
+              usedUrls: usedUrls,
+              targetDir: mediaDir,
+              sceneIndex: i,
+            );
+            scenes[i] = scenes[i].copyWith(mediaAsset: asset);
+            done++;
+            onProgress(GenerationProgress(
+              stage: GenerationStage.videoDownloads,
+              completedUnits: done,
+              totalUnits: scenes.length,
+              detail: '${asset.provider} ($done/${scenes.length})',
+            ));
+          }());
+        }
+        await Future.wait(batch);
+        await _checkpoints.save(root, ProjectCheckpoint(projectId: projectId, format: format, scenes: scenes));
+      }
+
+      final narrList = p.join(audioDir, 'narration.txt');
+      await File(narrList).writeAsString(scenes.map((s) => "file '${s.audioPath!}'").join('\n'), flush: true);
+      final narrFull = p.join(audioDir, 'narration_full.wav');
+      await _runFfmpeg(['-y', '-f', 'concat', '-safe', '0', '-i', narrList, '-ar', '44100', '-ac', '2', narrFull]);
+
+      String? bgm;
+      final sfx = <({String path, int offsetMs})>[];
+      if (backgroundMusicEnabled) {
+        final cache = p.join(appDir.path, 'inzaa_audio_cache');
+        await Directory(cache).create(recursive: true);
+        bgm = await _audioLibrary.fetchBackgroundMusic(emotion: scenes.first.emotion, cacheDir: cache);
+        var ms = 0;
+        for (final s in scenes) {
+          if (s.sfxCue != null) {
+            final hit = await _audioLibrary.fetchSfx(sfxCue: s.sfxCue!, cacheDir: cache);
+            if (hit != null) sfx.add((path: hit, offsetMs: ms));
+          }
+          ms += s.effectiveDurationMs;
         }
       }
 
-      final totalDurationSec =
-          scenes.fold<int>(0, (sum, s) => sum + s.effectiveDurationMs) / 1000.0;
-      final mixedAudioPath = p.join(workDir, 'mixed_audio.m4a');
-      await _runFfmpeg(
-        _ffmpegBuilder.buildAudioMixArgs(
-          narrationConcatPath: narrationConcatPath,
-          includeBackgroundMusic: backgroundMusicEnabled,
-          backgroundMusicPath: bgmPath,
-          sfxEvents: sfxEvents,
-          totalDurationSec: totalDurationSec,
-          outputAudioPath: mixedAudioPath,
-        ),
-      );
-      onProgress(
-        GenerationProgress(
-          stage: GenerationStage.audioMixing,
-          completedUnits: 1,
-          totalUnits: 1,
-          detail: backgroundMusicEnabled
-              ? 'Mixed narration, music & ${sfxEvents.length} SFX'
-              : 'Narration-only mix (Music OFF)',
-        ),
-      );
+      final totalSec = scenes.fold<int>(0, (sum, s) => sum + s.effectiveDurationMs) / 1000.0;
+      final mixed = p.join(workDir, 'mixed_audio.m4a');
+      await _runFfmpeg(_ffmpeg.buildAudioMixArgs(
+        narrationConcatPath: narrFull,
+        includeBackgroundMusic: backgroundMusicEnabled,
+        backgroundMusicPath: bgm,
+        sfxEvents: sfx,
+        totalDurationSec: totalSec,
+        outputAudioPath: mixed,
+      ));
+      onProgress(const GenerationProgress(stage: GenerationStage.audioMixing, completedUnits: 1, totalUnits: 1, detail: 'Done'));
 
-      // 8. Automatic Editing (aspect-safe scene clips)
-      final clipPaths = <String>[];
+      final clips = <String>[];
       for (var i = 0; i < scenes.length; i++) {
-        final clipOut = p.join(clipsDir, 'clip_$i.mp4');
-        await _runFfmpeg(
-          _ffmpegBuilder.buildSceneClipArgs(
-            scene: scenes[i],
-            format: format,
-            outputPath: clipOut,
-          ),
-        );
-        clipPaths.add(clipOut);
-        onProgress(
-          GenerationProgress(
-            stage: GenerationStage.automaticEditing,
-            completedUnits: i + 1,
-            totalUnits: scenes.length,
-            detail: 'Edited clip ${i + 1}/${scenes.length} (${format.aspectLabel})',
-          ),
-        );
+        final out = p.join(clipsDir, 'clip_$i.mp4');
+        await _runFfmpeg(_ffmpeg.buildSceneClipArgs(scene: scenes[i], format: format, outputPath: out));
+        clips.add(out);
+        onProgress(GenerationProgress(stage: GenerationStage.automaticEditing, completedUnits: i + 1, totalUnits: scenes.length, detail: 'Clip ${i + 1}/${scenes.length}'));
       }
 
-      // 9. Final Rendering
-      final videoConcatPath = p.join(clipsDir, 'clips.txt');
-      await File(videoConcatPath).writeAsString(
-        clipPaths.map((c) => "file '$c'").join('\n'),
-        flush: true,
-      );
-      final finalMp4Path = p.join(workDir, 'inzaa_${format.name}.mp4');
-      await _runFfmpeg(
-        _ffmpegBuilder.buildFinalRenderArgs(
-          videoConcatListPath: videoConcatPath,
-          mixedAudioPath: mixedAudioPath,
-          captionsEnabled: captionsEnabled,
-          assSubtitlePath: assPath,
-          fontsDir: fontsDir,
-          finalMp4Path: finalMp4Path,
-        ),
-      );
-      onProgress(
-        const GenerationProgress(
-          stage: GenerationStage.finalRendering,
-          completedUnits: 1,
-          totalUnits: 1,
-          detail: 'Encoded final MP4',
-        ),
-      );
-
-      // 10. Gallery Export via Android MediaStore
-      final displayName =
-          'INZAA_${format.aspectLabel.replaceAll(':', 'x')}_${DateTime.now().millisecondsSinceEpoch}.mp4';
-      const galleryUri = ""; // manual save
-      onProgress(
-        const GenerationProgress(
-          stage: GenerationStage.galleryExport,
-          completedUnits: 1,
-          totalUnits: 1,
-          detail: 'Saved to Gallery (Movies/INZAA_AI)',
-        ),
-      );
-
-      final attributions = scenes
-          .map((s) => s.mediaAsset)
-          .whereType<StockMediaAsset>()
-          .map((a) => '${a.attribution} — ${a.license}')
-          .toSet()
-          .toList();
+      final clipList = p.join(clipsDir, 'clips.txt');
+      await File(clipList).writeAsString(clips.map((c) => "file '$c'").join('\n'), flush: true);
+      final mp4 = p.join(workDir, 'inzaa_${format.name}.mp4');
+      await _runFfmpeg(_ffmpeg.buildFinalRenderArgs(
+        videoConcatListPath: clipList,
+        mixedAudioPath: mixed,
+        captionsEnabled: captionsEnabled,
+        assSubtitlePath: assPath,
+        fontsDir: fontsDir,
+        finalMp4Path: mp4,
+      ));
+      onProgress(const GenerationProgress(stage: GenerationStage.finalRendering, completedUnits: 1, totalUnits: 1, detail: 'Preview ready'));
 
       return PipelineResult(
-        localMp4Path: finalMp4Path,
-        galleryUri: galleryUri,
-        attributions: attributions,
+        localMp4Path: mp4,
+        galleryUri: '',
+        attributions: scenes
+            .map((s) => s.mediaAsset)
+            .whereType<StockMediaAsset>()
+            .map((a) => '${a.attribution} — ${a.license}')
+            .toSet()
+            .toList(),
       );
     } finally {
       await _platform.setWakeLock(false);
@@ -402,28 +238,23 @@ class VideoPipeline {
 
   Future<void> _runFfmpeg(List<String> args) async {
     final session = await FFmpegKit.executeWithArguments(args);
-    final code = await session.getReturnCode();
-    if (!ReturnCode.isSuccess(code)) {
-      final logs = await session.getOutput();
-      throw StateError('FFmpeg step failed: ${logs ?? 'unknown error'}');
+    if (!ReturnCode.isSuccess(await session.getReturnCode())) {
+      throw StateError('FFmpeg failed: ${await session.getOutput() ?? 'error'}');
     }
   }
 
-  Future<void> _materializeFonts(String fontsDir) async {
-    await Directory(fontsDir).create(recursive: true);
-    const bundledFonts = [
+  Future<void> _materializeFonts(String dir) async {
+    await Directory(dir).create(recursive: true);
+    for (final path in const [
       'assets/fonts/NotoSansDevanagari-Regular.ttf',
       'assets/fonts/NotoSansDevanagari-Bold.ttf',
-    ];
-    for (final assetPath in bundledFonts) {
-      final outFile = File(p.join(fontsDir, p.basename(assetPath)));
-      if (await outFile.exists()) continue;
+    ]) {
+      final f = File(p.join(dir, p.basename(path)));
+      if (await f.exists()) continue;
       try {
-        final data = await rootBundle.load(assetPath);
-        await outFile.writeAsBytes(data.buffer.asUint8List(), flush: true);
-      } catch (_) {
-        // Falls back to system Noto Devanagari if font assets were not added yet.
-      }
+        final data = await rootBundle.load(path);
+        await f.writeAsBytes(data.buffer.asUint8List(), flush: true);
+      } catch (_) {}
     }
   }
 }
