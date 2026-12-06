@@ -373,13 +373,7 @@ class VideoPipeline {
       // 10. Gallery Export via Android MediaStore
       final displayName =
           'INZAA_${format.aspectLabel.replaceAll(':', 'x')}_${DateTime.now().millisecondsSinceEpoch}.mp4';
-      final galleryUri = await _platform.saveVideoToGallery(
-        localPath: finalMp4Path,
-        displayName: displayName,
-      );
-      await _platform.showCompletionNotification(
-        title: 'INZAA AI video ready',
-        body: 'Saved $displayName to Movies/INZAA_AI',
+      const galleryUri = ""; // manual save
       );
       onProgress(
         const GenerationProgress(
