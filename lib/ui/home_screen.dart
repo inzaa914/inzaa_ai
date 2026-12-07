@@ -26,7 +26,6 @@ class HomeScreen extends StatefulWidget {
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
-}
 
 class _HomeScreenState extends State<HomeScreen> {
   static const _kCaptionConfigKey = 'inzaa_caption_config_v1';
@@ -284,13 +283,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
               if (_progress != null && _isGenerating) ...[
-                const SizedBox(height: 10),
-                LinearProgressIndicator(value: _progress!.overallFraction),
-                const SizedBox(height: 4),
-                Text(
-                  '${_progress!.stage.label}: ${_progress!.detail}',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
+                _buildProgressCard(_progress!),
               ],
               const SizedBox(height: 12),
               FilledButton(
@@ -307,6 +300,40 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ),
+    );
+  }
+  Widget _buildProgressCard(GenerationProgress p) {
+    final active = switch (p.stage) {
+      GenerationStage.scriptAnalysis => 0,
+      GenerationStage.sceneCreation => 0,
+      GenerationStage.voiceGeneration => 1,
+      GenerationStage.captionGeneration => 1,
+      GenerationStage.videoDownloads => 2,
+      _ => 3,
+    };
+    const steps = ['Analyze Script & Scenes', 'Generate Voiceover Audio', 'Download Visual Clips', 'Rendering'];
+    final pct = (p.overallFraction * 100).round().clamp(0, 100);
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: Theme.of(context).colorScheme.outlineVariant)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: const Color(0xFFE8F8F0), borderRadius: BorderRadius.circular(999)), child: const Text('Runs safely in background', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF0E7C52)))),
+        const SizedBox(height: 10),
+        Text('$pct% completed', style: const TextStyle(fontWeight: FontWeight.w600)),
+        const SizedBox(height: 6),
+        LinearProgressIndicator(value: p.overallFraction),
+        const SizedBox(height: 6),
+        Text(p.detail, style: Theme.of(context).textTheme.bodySmall),
+        const SizedBox(height: 10),
+        for (var i = 0; i < steps.length; i++) Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Row(children: [
+          if (i < active) const Icon(Icons.check_circle, size: 18, color: Color(0xFF10B981))
+          else if (i == active) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+          else const Icon(Icons.radio_button_unchecked, size: 18, color: Colors.grey),
+          const SizedBox(width: 10),
+          Text(steps[i], style: TextStyle(fontWeight: i == active ? FontWeight.w600 : FontWeight.w400)),
+        ])),
+      ]),
     );
   }
 }

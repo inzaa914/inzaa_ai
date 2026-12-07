@@ -47,9 +47,9 @@ class _InzaaAiAppState extends State<InzaaAiApp> {
       themeMode: _isDarkMode ? ThemeMode.dark : ThemeMode.light,
       theme: ThemeData(
         useMaterial3: true,
-        colorSchemeSeed: const Color(0xFF0E7C66),
+        colorScheme: const ColorScheme.light(primary: Color(0xFF111111), onPrimary: Colors.white, surface: Colors.white, onSurface: Color(0xFF111111), outlineVariant: Color(0xFFE5E7EB)),
         brightness: Brightness.light,
-        scaffoldBackgroundColor: const Color(0xFFF6F8FA),
+        scaffoldBackgroundColor: const Color(0xFFFFFFFF),
       ),
       darkTheme: ThemeData(
         useMaterial3: true,
