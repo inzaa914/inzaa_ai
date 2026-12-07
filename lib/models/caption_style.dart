@@ -13,7 +13,7 @@ enum CaptionStyleId {
   glassmorphism,
   minimalShadow,
   dynamicPop,
-  newsBroadcast,
+  newsBroadcast, geistTech, royalGold, cyberCyan, crimsonHook, emeraldClean, violetPop, warmEditorial, arcticMedium, solarBold,
 }
 
 enum CaptionAnimation {
@@ -274,7 +274,7 @@ class CaptionStylePreset {
       defaultPosition: CaptionPosition.center,
     ),
     CaptionStylePreset(
-      id: CaptionStyleId.newsBroadcast,
+      id: CaptionStyleId.newsBroadcast, geistTech, royalGold, cyberCyan, crimsonHook, emeraldClean, violetPop, warmEditorial, arcticMedium, solarBold,
       name: 'News Broadcast',
       primaryHex: '#FFFFFF',
       highlightHex: '#FFD600',
@@ -288,6 +288,15 @@ class CaptionStylePreset {
       animation: CaptionAnimation.none,
       defaultPosition: CaptionPosition.bottom,
     ),
+    CaptionStylePreset(id: CaptionStyleId.geistTech, name: 'Geist Tech', primaryHex: '#FFFFFF', highlightHex: '#22D3EE', outlineHex: '#0F172A', backHex: '#00000000', fontSize: 56, bold: true, borderStyle: 1, outlineWidth: 3.0, shadowDepth: 0.0, animation: CaptionAnimation.karaoke, defaultPosition: CaptionPosition.bottom),
+    CaptionStylePreset(id: CaptionStyleId.royalGold, name: 'Royal Gold', primaryHex: '#FFF8E1', highlightHex: '#F59E0B', outlineHex: '#1C1917', backHex: '#00000000', fontSize: 54, bold: false, borderStyle: 1, outlineWidth: 2.5, shadowDepth: 1.0, animation: CaptionAnimation.karaoke, defaultPosition: CaptionPosition.bottom),
+    CaptionStylePreset(id: CaptionStyleId.cyberCyan, name: 'Cyber Cyan', primaryHex: '#E0F2FE', highlightHex: '#38BDF8', outlineHex: '#082F49', backHex: '#00000000', fontSize: 60, bold: true, borderStyle: 1, outlineWidth: 3.5, shadowDepth: 0.0, animation: CaptionAnimation.pop, defaultPosition: CaptionPosition.bottom),
+    CaptionStylePreset(id: CaptionStyleId.crimsonHook, name: 'Crimson Hook', primaryHex: '#FFFFFF', highlightHex: '#EF4444', outlineHex: '#111111', backHex: '#00000000', fontSize: 62, bold: true, borderStyle: 1, outlineWidth: 3.5, shadowDepth: 0.0, animation: CaptionAnimation.pop, defaultPosition: CaptionPosition.bottom),
+    CaptionStylePreset(id: CaptionStyleId.emeraldClean, name: 'Emerald Clean', primaryHex: '#ECFDF5', highlightHex: '#10B981', outlineHex: '#064E3B', backHex: '#00000000', fontSize: 54, bold: false, borderStyle: 1, outlineWidth: 2.5, shadowDepth: 0.0, animation: CaptionAnimation.slideUp, defaultPosition: CaptionPosition.bottom),
+    CaptionStylePreset(id: CaptionStyleId.violetPop, name: 'Violet Pop', primaryHex: '#FFFFFF', highlightHex: '#A855F7', outlineHex: '#1E1B4B', backHex: '#00000000', fontSize: 60, bold: true, borderStyle: 1, outlineWidth: 3.0, shadowDepth: 0.0, animation: CaptionAnimation.wordByWord, defaultPosition: CaptionPosition.bottom),
+    CaptionStylePreset(id: CaptionStyleId.warmEditorial, name: 'Warm Editorial', primaryHex: '#FEF3C7', highlightHex: '#FBBF24', outlineHex: '#111827', backHex: '#00000000', fontSize: 52, bold: false, borderStyle: 1, outlineWidth: 2.0, shadowDepth: 1.0, animation: CaptionAnimation.none, defaultPosition: CaptionPosition.bottom),
+    CaptionStylePreset(id: CaptionStyleId.arcticMedium, name: 'Arctic Medium', primaryHex: '#F8FAFC', highlightHex: '#60A5FA', outlineHex: '#0F172A', backHex: '#00000000', fontSize: 52, bold: false, borderStyle: 1, outlineWidth: 2.5, shadowDepth: 0.0, animation: CaptionAnimation.karaoke, defaultPosition: CaptionPosition.bottom),
+    CaptionStylePreset(id: CaptionStyleId.solarBold, name: 'Solar Bold', primaryHex: '#FFFFFF', highlightHex: '#FB923C', outlineHex: '#111111', backHex: '#00000000', fontSize: 64, bold: true, borderStyle: 1, outlineWidth: 4.0, shadowDepth: 0.0, animation: CaptionAnimation.pop, defaultPosition: CaptionPosition.bottom),
   ];
 
   static CaptionStylePreset byId(CaptionStyleId id) =>
