@@ -310,7 +310,7 @@ class ScriptIntelligenceEngine {
     'वक़्त': 'clock timelapse', 'कर्ज़': 'bills calculator', 'कमाई': 'counting cash',
     'बचत': 'coins jar', 'तनाव': 'rain window night', 'थकान': 'tired person desk',
     'नींद': 'bedroom night lamp', 'आदत': 'morning routine coffee', 'लक्ष्य': 'mountain sunrise',
-    'मेहनत': 'working late laptop', 'धोखा': 'shadow silhouette', 'भीड़': 'crowded street',
+    'मेहनत': 'working late laptop', 'धोखा': 'shadow silhouette',
     'अकेला': 'lone person walking', 'फैसला': 'crossroads road', 'नौकरी': 'office desk',
     'व्यापार': 'business handshake', 'मोबाइल': 'scrolling smartphone', 'इंटरनेट': 'data network',
     'आसमान': 'night sky stars', 'सितारे': 'starry night sky', 'तारे': 'starry night sky',
