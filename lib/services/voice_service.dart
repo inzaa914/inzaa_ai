@@ -48,6 +48,24 @@ class VoiceService {
   final http.Client _client;
   final WavEnergyWordAligner _aligner;
 
+  static bool _isHiEn(Object raw) {
+    if (raw is! Map) return true;
+    final s = '${raw['language'] ?? (raw['labels'] is Map ? raw['labels']['language'] : null) ?? ''}'.toLowerCase().trim();
+    return s.isEmpty || s.startsWith('hi') || s.startsWith('en') || s.contains('hindi') || s.contains('english');
+  }
+  static double _defaultPitch(String id) => switch (id) {
+    'hi:f1' => 1.04, 'hi:f2' => 0.98, 'hi:f3' => 1.10,
+    'hi:m1' => 0.84, 'hi:m2' => 0.90, 'hi:m3' => 0.95,
+    _ => id.endsWith(':male') ? 0.86 : 1.04,
+  };
+  static const List<VoiceOption> fallbackDefaults = [
+    VoiceOption(provider: 'default', providerLabel: 'Default (Free Local)', voiceId: 'hi:f1', name: 'Ananya (Warm)'),
+    VoiceOption(provider: 'default', providerLabel: 'Default (Free Local)', voiceId: 'hi:f2', name: 'Meera (Calm)'),
+    VoiceOption(provider: 'default', providerLabel: 'Default (Free Local)', voiceId: 'hi:f3', name: 'Kavya (Bright)'),
+    VoiceOption(provider: 'default', providerLabel: 'Default (Free Local)', voiceId: 'hi:m1', name: 'Aarav (Deep)'),
+    VoiceOption(provider: 'default', providerLabel: 'Default (Free Local)', voiceId: 'hi:m2', name: 'Kabir (Story)'),
+    VoiceOption(provider: 'default', providerLabel: 'Default (Free Local)', voiceId: 'hi:m3', name: 'Rohan (Clear)'),
+  ];
   static const _platform = MethodChannel('com.inzaa.ai/platform');
       providerLabel: 'Default (Free Local)',
       voiceId: 'hi:male',
@@ -196,24 +214,6 @@ class VoiceService {
           languageCode: languageCode,
           apiKey: settings.cartesiaApiKey,
           voiceId: _defaultCartesiaVoiceId,
-  static bool _isHiEn(Object raw) {
-    if (raw is! Map) return true;
-    final s = '${raw['language'] ?? (raw['labels'] is Map ? raw['labels']['language'] : null) ?? ''}'.toLowerCase().trim();
-    return s.isEmpty || s.startsWith('hi') || s.startsWith('en') || s.contains('hindi') || s.contains('english');
-  }
-  static double _defaultPitch(String id) => switch (id) {
-    'hi:f1' => 1.04, 'hi:f2' => 0.98, 'hi:f3' => 1.10,
-    'hi:m1' => 0.84, 'hi:m2' => 0.90, 'hi:m3' => 0.95,
-    _ => id.endsWith(':male') ? 0.86 : 1.04,
-  };
-  static const List<VoiceOption> fallbackDefaults = [
-    VoiceOption(provider: 'default', providerLabel: 'Default (Free Local)', voiceId: 'hi:f1', name: 'Ananya (Warm)'),
-    VoiceOption(provider: 'default', providerLabel: 'Default (Free Local)', voiceId: 'hi:f2', name: 'Meera (Calm)'),
-    VoiceOption(provider: 'default', providerLabel: 'Default (Free Local)', voiceId: 'hi:f3', name: 'Kavya (Bright)'),
-    VoiceOption(provider: 'default', providerLabel: 'Default (Free Local)', voiceId: 'hi:m1', name: 'Aarav (Deep)'),
-    VoiceOption(provider: 'default', providerLabel: 'Default (Free Local)', voiceId: 'hi:m2', name: 'Kabir (Story)'),
-    VoiceOption(provider: 'default', providerLabel: 'Default (Free Local)', voiceId: 'hi:m3', name: 'Rohan (Clear)'),
-  ];
           outputWavPath: outputWavPath,
         );
         if (result != null) return result;
