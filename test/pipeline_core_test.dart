@@ -38,9 +38,9 @@ void main() {
     expect(result.scenes.length, greaterThan(50));
   });
 
-  test('generates ASS subtitles for all 15 styles with Hindi text', () {
+  test('generates ASS subtitles for all 24 styles with Hindi text', () {
     final generator = CaptionGenerator();
-    expect(CaptionStylePreset.all.length, 15);
+    expect(CaptionStylePreset.all.length, 24);
 
     const scene = ScenePlan(
       index: 0,
