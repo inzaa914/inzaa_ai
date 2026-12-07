@@ -39,12 +39,13 @@ class StockMediaService {
     final orient = format == VideoFormat.shortVertical ? 'portrait' : 'landscape';
     final candidates = <StockMediaAsset>[];
     for (final q in [...visualKeywords, 'city street', 'abstract light', 'minimal background', 'cinematic motion'].take(6)) {
-      candidates.addAll(await _pixabay(q, orient, usedUrls)); if (candidates.isNotEmpty) break; candidates.addAll(await _coverr(q, orient, usedUrls)); if (candidates.isNotEmpty) break;
+      candidates.addAll(await _pixabay(q, orient, usedUrls)); if (candidates.length >= 3) break; candidates.addAll(await _coverr(q, orient, usedUrls)); if (candidates.isNotEmpty) break;
       candidates.addAll(await _nasa(q, usedUrls));
       candidates.addAll(await _openverse(q, usedUrls));
       candidates.addAll(await _wikimedia(q, usedUrls));
       if (candidates.length >= 6) break;
     }
+    var lastErr = '';
     for (final c in candidates) {
       if (usedUrls.contains(c.downloadUrl)) continue;
       final ext = c.mediaType == StockMediaType.video ? '.mp4' : '.jpg';
@@ -56,9 +57,9 @@ class StockMediaService {
           usedUrls.add(c.downloadUrl);
           return c.copyWith(localPath: file.path);
         }
-      } catch (_) {}
+      else { lastErr = 'HTTP ${r.statusCode}'; } } catch (e) { lastErr = '$e'; }
     }
-    throw StateError('No free media downloaded for scene ${sceneIndex + 1}.');
+    throw StateError('No free media downloaded for scene ${sceneIndex + 1} (${lastErr.isEmpty ? 'no candidates' : lastErr}).');
   }
 
   Future<List<StockMediaAsset>> _pexels(String q, String orient, Set<String> used) async {

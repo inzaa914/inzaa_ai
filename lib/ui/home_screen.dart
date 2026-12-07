@@ -46,6 +46,11 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    SharedPreferences.getInstance().then((p) {
+      final s = p.getString('script_draft');
+      if (mounted && s != null && _scriptController.text.isEmpty) _scriptController.text = s;
+    });
+    _scriptController.addListener(() { SharedPreferences.getInstance().then((p) => p.setString('script_draft', _scriptController.text)); });
     _loadCaptionConfig();
   }
 
