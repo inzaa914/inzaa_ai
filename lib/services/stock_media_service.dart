@@ -38,8 +38,7 @@ class StockMediaService {
   }) async {
     final orient = format == VideoFormat.shortVertical ? 'portrait' : 'landscape';
     final candidates = <StockMediaAsset>[];
-    for (final q in [...visualKeywords, 'space galaxy', 'night sky', 'nature', 'earth', 'ocean'].take(6)) {
-      candidates.addAll(await _pexels(q, orient, usedUrls));
+    for (final q in [...visualKeywords, 'city street', 'abstract light', 'minimal background', 'cinematic motion'].take(6)) {
       candidates.addAll(await _pixabay(q, orient, usedUrls)); if (candidates.isNotEmpty) break; candidates.addAll(await _coverr(q, orient, usedUrls)); if (candidates.isNotEmpty) break;
       candidates.addAll(await _nasa(q, usedUrls));
       candidates.addAll(await _openverse(q, usedUrls));

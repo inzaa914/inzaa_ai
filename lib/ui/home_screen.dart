@@ -264,7 +264,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   Expanded(
                     child: ChoiceChip(
-                      label: const Center(child: Text('SHORT VIDEO (9:16)')),
+                      label: const Center(child: FittedBox(fit: BoxFit.scaleDown, child: Text('SHORT VIDEO (9:16)', maxLines: 1))),
                       selected: _format == VideoFormat.shortVertical,
                       onSelected: _isGenerating
                           ? null

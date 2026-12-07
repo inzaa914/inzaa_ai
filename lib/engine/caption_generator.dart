@@ -39,9 +39,9 @@ class CaptionGenerator {
       )
       ..writeln(
         'Style: Default,${config.fontFamily},${preset.fontSize},'
-        '$primaryAss,$highlightAss,$outlineAss,$backAss,'
+        '$primaryAss,$highlightAss,&H38000000,$backAss,'
         '${preset.bold ? -1 : 0},0,0,0,100,100,0,0,'
-        '1,${preset.outlineWidth},${preset.shadowDepth},'
+        '3,12,0,'
         '$alignment,64,64,$marginV,1',
       )
       ..writeln()

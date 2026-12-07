@@ -74,14 +74,14 @@ class FfmpegCommandBuilder {
     }
     for (final sfx in sfxEvents) {
       args.addAll(['-i', sfx.path]);
-      filters.add('[$idx:a]adelay=${sfx.offsetMs}|${sfx.offsetMs},volume=0.10[sfx$idx]');
+      filters.add('[$idx:a]adelay=${sfx.offsetMs}|${sfx.offsetMs},volume=0.38[sfx$idx]');
       labels.add('[sfx$idx]');
       idx++;
     }
     if (labels.length == 1) {
       return ['-y', '-i', narrationConcatPath, '-c:a', 'aac', '-b:a', '192k', outputAudioPath];
     }
-    filters.add('${labels.join()}amix=inputs=${labels.length}:duration=first:dropout_transition=2[aout]');
+    filters.add('${labels.join()}amix=inputs=${labels.length}:duration=first:dropout_transition=2:normalize=0[aout]');
     args.addAll(['-filter_complex', filters.join(';'), '-map', '[aout]', '-c:a', 'aac', '-b:a', '192k', outputAudioPath]);
     return args;
   }

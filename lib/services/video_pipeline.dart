@@ -197,7 +197,7 @@ class VideoPipeline {
         }
         await File(gPath).writeAsBytes(b, flush: true);
         for (final s in scenes) {
-          var cue = s.sfxCue; if (cue == null) { if (s.index > 0) { if (s.index % 4 == 0) cue = 'whoosh'; if (s.index % 4 == 3) cue = 'whoosh'; } } if (cue != null) {
+          var cue = s.sfxCue; if (cue == null) { if (s.index > 0) { if (s.index % 4 == 0) cue = 'whoosh'; } } if (cue != null) {
             final hit = await _audioLibrary.fetchSfx(sfxCue: cue, cacheDir: cache);
             if (hit != null) sfx.add((path: hit, offsetMs: ms));
           }
