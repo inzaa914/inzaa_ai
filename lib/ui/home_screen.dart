@@ -175,6 +175,8 @@ class _HomeScreenState extends State<HomeScreen> {
             onSelected: (value) {
               if (value == 'api') _openApiSettings();
               if (value == 'theme') widget.onToggleTheme();
+              if (value == 'terms') showDialog<void>(context: context, builder: (_) => AlertDialog(title: const Text('Terms & Conditions'), content: const Text('Videos render on your device. Optional Cartesia/ElevenLabs keys stay in local secure storage. You are responsible for your script rights and third-party media licenses.'), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))]));
+              if (value == 'dev') showDialog<void>(context: context, builder: (_) => AlertDialog(title: const Text('Developer Info'), content: const Text('App: INZAA AI\nDeveloper: Add your name\nContact: Add your email'), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))]));
             },
             itemBuilder: (_) => [
               const PopupMenuItem(
@@ -185,6 +187,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 value: 'theme',
                 child: Text(widget.isDarkMode ? 'Light Theme' : 'Dark Theme'),
               ),
+              const PopupMenuItem(value: 'terms', child: Text('Terms & Conditions')),
+              const PopupMenuItem(value: 'dev', child: Text('Developer Info')),
             ],
           ),
         ],

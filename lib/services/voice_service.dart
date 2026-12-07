@@ -49,18 +49,6 @@ class VoiceService {
   final WavEnergyWordAligner _aligner;
 
   static const _platform = MethodChannel('com.inzaa.ai/platform');
-  static const _defaultElevenLabsVoiceId = 'EXAVITQu4vr4xnSDxMaL';
-  static const _defaultCartesiaVoiceId = '694f9389-aac1-45b6-b726-9d9369183238';
-
-  static const List<VoiceOption> fallbackDefaults = [
-    VoiceOption(
-      provider: 'default',
-      providerLabel: 'Default (Free Local)',
-      voiceId: 'hi:female',
-      name: 'Female Default',
-    ),
-    VoiceOption(
-      provider: 'default',
       providerLabel: 'Default (Free Local)',
       voiceId: 'hi:male',
       name: 'Male Default',
@@ -106,7 +94,7 @@ class VoiceService {
               : const []);
 
       return list
-          .whereType()
+          .whereType().where(_isHiEn)
           .map((raw) {
             final id = '${raw['id'] ?? ''}';
             final name = '${raw['name'] ?? id}';
@@ -139,7 +127,7 @@ class VoiceService {
       final list = decoded['voices'] as List? ?? const [];
 
       return list
-          .whereType()
+          .whereType().where(_isHiEn)
           .map((raw) {
             final id = '${raw['voice_id'] ?? ''}';
             final name = '${raw['name'] ?? id}';
@@ -175,7 +163,7 @@ class VoiceService {
           voiceId: selectedVoice.voiceId,
           outputWavPath: outputWavPath,
         );
-        if (hit != null) return hit;
+        return hit ?? (throw StateError('Selected voice API failed. Check key or quota.'));
       } else if (selectedVoice.provider == 'elevenlabs' &&
           settings.elevenLabsApiKey.isNotEmpty) {
         final hit = await _tryElevenLabs(
@@ -184,13 +172,13 @@ class VoiceService {
           voiceId: selectedVoice.voiceId,
           outputWavPath: outputWavPath,
         );
-        if (hit != null) return hit;
+        return hit ?? (throw StateError('Selected voice API failed. Check key or quota.'));
       } else if (selectedVoice.provider == 'default') {
         final isMale = selectedVoice.voiceId.endsWith(':male');
         return _synthesizeLocalTts(
           text: text,
           languageCode: languageCode,
-          pitch: isMale ? 0.82 : 1.06,
+          pitch: _defaultPitch(selectedVoice.voiceId),
           outputWavPath: outputWavPath,
         );
       }
@@ -208,6 +196,24 @@ class VoiceService {
           languageCode: languageCode,
           apiKey: settings.cartesiaApiKey,
           voiceId: _defaultCartesiaVoiceId,
+  static bool _isHiEn(Object raw) {
+    if (raw is! Map) return true;
+    final s = '${raw['language'] ?? (raw['labels'] is Map ? raw['labels']['language'] : null) ?? ''}'.toLowerCase().trim();
+    return s.isEmpty || s.startsWith('hi') || s.startsWith('en') || s.contains('hindi') || s.contains('english');
+  }
+  static double _defaultPitch(String id) => switch (id) {
+    'hi:f1' => 1.04, 'hi:f2' => 0.98, 'hi:f3' => 1.10,
+    'hi:m1' => 0.84, 'hi:m2' => 0.90, 'hi:m3' => 0.95,
+    _ => id.endsWith(':male') ? 0.86 : 1.04,
+  };
+  static const List<VoiceOption> fallbackDefaults = [
+    VoiceOption(provider: 'default', providerLabel: 'Default (Free Local)', voiceId: 'hi:f1', name: 'Ananya (Warm)'),
+    VoiceOption(provider: 'default', providerLabel: 'Default (Free Local)', voiceId: 'hi:f2', name: 'Meera (Calm)'),
+    VoiceOption(provider: 'default', providerLabel: 'Default (Free Local)', voiceId: 'hi:f3', name: 'Kavya (Bright)'),
+    VoiceOption(provider: 'default', providerLabel: 'Default (Free Local)', voiceId: 'hi:m1', name: 'Aarav (Deep)'),
+    VoiceOption(provider: 'default', providerLabel: 'Default (Free Local)', voiceId: 'hi:m2', name: 'Kabir (Story)'),
+    VoiceOption(provider: 'default', providerLabel: 'Default (Free Local)', voiceId: 'hi:m3', name: 'Rohan (Clear)'),
+  ];
           outputWavPath: outputWavPath,
         );
         if (result != null) return result;
