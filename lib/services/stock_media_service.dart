@@ -17,7 +17,7 @@ class StockMediaService {
     if (_coverrKey.isEmpty) return out;
     try {
       final qp = {'query': q, 'page_size': '8', 'urls': 'true', 'api_key': _coverrKey};
-          if (orient == 'portrait') { if (isVert) { out.insert(0, item); } else { out.add(item); } } else { if (((v?['width'] as num?) ?? 0) > ((v?['height'] as num?) ?? 0)) { out.insert(0, item); } else { out.add(item); } }
+      if (orient == 'portrait') qp['filter'] = 'is_vertical:true';
       final r = await _client.get(Uri.https('api.coverr.co', '/videos', qp)).timeout(const Duration(seconds: 8));
       if (r.statusCode != 200) return out;
       for (final raw in ((jsonDecode(r.body) as Map)['videos'] as List? ?? const [])) {
