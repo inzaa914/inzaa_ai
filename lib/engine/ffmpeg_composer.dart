@@ -35,7 +35,7 @@ class FfmpegCommandBuilder {
       '-t', durationSec,
       '-vf', () {
         final beat = scene.index > 0 && scene.index % 3 == 0;
-        final g = beat ? ",rgbashift=rh=-28:bh=28:enable='lt(t,0.22)',eq=brightness=0.16:contrast=1.35:enable='lt(t,0.12)'" : '';
+        final g = beat ? ",rgbashift=rh=-${(w * 0.04).round()}:bh=${(w * 0.04).round()}:enable='lt(t,0.28)',eq=brightness=0.16:contrast=1.35:enable='lt(t,0.12)'" : '';
         final z = scene.index.isOdd ? ',scale=trunc($w*1.06/2)*2:trunc($h*1.06/2)*2,crop=$w:$h' : '';
         return '$fit$z$g,fps=${format.fps},format=yuv420p';
       }(),

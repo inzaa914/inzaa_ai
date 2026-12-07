@@ -183,12 +183,18 @@ class VideoPipeline {
         bgm = await _audioLibrary.fetchBackgroundMusic(emotion: _dominantEmotion(scenes), cacheDir: cache);
         var ms = 0;
         final gPath = p.join(cache, 'glitch_cut.wav');
-        const n = 5280;
+        const n = 6720;
         final b = Uint8List(44 + n * 2);
         final d = ByteData.sublistView(b);
         b.setAll(0, [82, 73, 70, 70, 0, 0, 0, 0, 87, 65, 86, 69, 102, 109, 116, 32, 16, 0, 0, 0, 1, 0, 1, 0, 192, 93, 0, 0, 128, 187, 0, 0, 2, 0, 16, 0, 100, 97, 116, 97, 0, 0, 0, 0]);
         d.setUint32(4, 36 + n * 2, Endian.little); d.setUint32(40, n * 2, Endian.little);
-        for (var i = 0; i < n; i++) { d.setInt16(44 + i * 2, (((i ~/ (14 + (i ~/ 240) * 5)) % 2 == 0) ? 1 : -1) * (n - i) * 3, Endian.little); }
+        var s0 = 1337;
+        for (var i = 0; i < n; i++) {
+          s0 = (s0 * 1103515245 + 12345) & 0x7fffffff;
+          final gate = (i > 1800 && i < 2350) ? 0 : 1;
+          final v = ((s0 >> 16) - 16384) * gate;
+          d.setInt16(44 + i * 2, (v * (n - i) ~/ n).clamp(-26000, 26000), Endian.little);
+        }
         await File(gPath).writeAsBytes(b, flush: true);
         for (final s in scenes) {
           var cue = s.sfxCue; if (cue == null) { if (s.index > 0) { if (s.index % 4 == 0) cue = 'whoosh'; if (s.index % 4 == 3) cue = 'whoosh'; } } if (cue != null) {
