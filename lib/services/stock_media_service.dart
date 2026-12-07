@@ -38,7 +38,7 @@ class StockMediaService {
   }) async {
     final orient = format == VideoFormat.shortVertical ? 'portrait' : 'landscape';
     final candidates = <StockMediaAsset>[];
-    for (final q in [...visualKeywords, 'ocean water', 'nature landscape', 'earth view'].take(4)) {
+    for (final q in [...visualKeywords, 'space galaxy', 'night sky', 'nature', 'earth', 'ocean'].take(6)) {
       candidates.addAll(await _pexels(q, orient, usedUrls));
       candidates.addAll(await _pixabay(q, orient, usedUrls)); if (candidates.isNotEmpty) break; candidates.addAll(await _coverr(q, orient, usedUrls)); if (candidates.isNotEmpty) break;
       candidates.addAll(await _nasa(q, usedUrls));
@@ -94,7 +94,7 @@ class StockMediaService {
         if (u != null && !used.contains(u)) {
           final item = StockMediaAsset(provider: 'Pixabay', mediaType: StockMediaType.video, downloadUrl: u, license: 'Pixabay Free', attribution: '${h['user'] ?? 'Pixabay'} (Pixabay)');
           final isVert = ((v?['height'] as num?) ?? 0) > ((v?['width'] as num?) ?? 0);
-          if (orient == 'portrait') { if (isVert) out.add(item); } else { out.add(item); }
+          if (orient == 'portrait') { if (isVert) { out.insert(0, item); } else { out.add(item); } } else { out.add(item); }
         }
       }
     } catch (_) {}
