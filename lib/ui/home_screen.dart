@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'about_donate_dialogs.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../engine/script_intelligence_engine.dart';
@@ -35,7 +36,6 @@ class _HomeScreenState extends State<HomeScreen> {
   final _pipeline = VideoPipeline();
 
   bool _captionsEnabled = true;
-  bool _backgroundMusicEnabled = true;
   VideoFormat _format = VideoFormat.shortVertical;
   CaptionConfig _captionConfig = const CaptionConfig();
 
@@ -136,7 +136,7 @@ class _HomeScreenState extends State<HomeScreen> {
         format: _format,
         captionsEnabled: _captionsEnabled,
         captionConfig: _captionConfig,
-        backgroundMusicEnabled: _backgroundMusicEnabled,
+        backgroundMusicEnabled: false,
         selectedVoice: selectedVoice,
         onProgress: (p) {
           if (mounted) setState(() => _progress = p);
@@ -176,7 +176,7 @@ class _HomeScreenState extends State<HomeScreen> {
               if (value == 'api') _openApiSettings();
               if (value == 'theme') widget.onToggleTheme();
               if (value == 'terms') showDialog<void>(context: context, builder: (_) => AlertDialog(title: const Text('Terms & Conditions'), content: const Text('Videos render on your device. Optional Cartesia/ElevenLabs keys stay in local secure storage. You are responsible for your script rights and third-party media licenses.'), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))]));
-              if (value == 'dev') showDialog<void>(context: context, builder: (_) => AlertDialog(title: const Text('Developer Info'), content: const Text('App: INZAA AI\nDeveloper: Add your name\nContact: Add your email'), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))]));
+              if (value == 'dev') showDeveloperDialog(context); if (value == 'donate') showDonateDialog(context);
             },
             itemBuilder: (_) => [
               const PopupMenuItem(
@@ -189,6 +189,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const PopupMenuItem(value: 'terms', child: Text('Terms & Conditions')),
               const PopupMenuItem(value: 'dev', child: Text('Developer Info')),
+              const PopupMenuItem(value: 'donate', child: Text('Donate')),
             ],
           ),
         ],
@@ -246,17 +247,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         icon: const Icon(Icons.tune),
                         onPressed: _isGenerating ? null : _openCaptionStudio,
                       ),
-                    ),
-                    const Divider(height: 1),
-                    SwitchListTile(
-                      dense: true,
-                      title: const Text('Background Music'),
-                      value: _backgroundMusicEnabled,
-                      onChanged: _isGenerating
-                          ? null
-                          : (v) => setState(() => _backgroundMusicEnabled = v),
-                    ),
                   ],
+                    ),
                 ),
               ),
               const SizedBox(height: 10),
