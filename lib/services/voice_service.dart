@@ -93,10 +93,10 @@ class VoiceService {
     try {
       final res = await _client
           .get(
-            Uri.parse('https://api.cartesia.ai/voices'),
+            Uri.https('api.cartesia.ai', '/voices', {'language': 'hi', 'limit': '20'}),
             headers: {
               'X-API-Key': apiKey,
-              'Cartesia-Version': '2024-06-10',
+              'Cartesia-Version': '2026-08-14',
             },
           )
           .timeout(const Duration(seconds: 5));
@@ -250,11 +250,11 @@ class VoiceService {
             Uri.parse('https://api.cartesia.ai/tts/bytes'),
             headers: {
               'X-API-Key': apiKey,
-              'Cartesia-Version': '2024-06-10',
+              'Cartesia-Version': '2026-08-14',
               'Content-Type': 'application/json',
             },
             body: jsonEncode({
-              'model_id': 'sonic-multilingual',
+              'model_id': 'sonic-3.6',
               'transcript': text,
               'voice': {'mode': 'id', 'id': voiceId},
               'language': languageCode == 'hi' ? 'hi' : 'en',
