@@ -182,11 +182,12 @@ class VideoPipeline {
         bgm = await _audioLibrary.fetchBackgroundMusic(emotion: _dominantEmotion(scenes), cacheDir: cache);
         var ms = 0;
         for (final s in scenes) {
-          if (s.sfxCue != null) {
-            final hit = await _audioLibrary.fetchSfx(sfxCue: s.sfxCue!, cacheDir: cache);
+          final cue = s.sfxCue ?? (s.index > 0 && (s.index % 4 == 0 || s.index % 4 == 3) ? 'whoosh' : null);
+          if (cue != null) {
+            final hit = await _audioLibrary.fetchSfx(sfxCue: cue, cacheDir: cache);
             if (hit != null) sfx.add((path: hit, offsetMs: ms));
           }
-          ms += s.effectiveDurationMs;
+          if (s.sfxCue != null) {
         }
       }
 
@@ -260,4 +261,9 @@ class VideoPipeline {
     }
   }
   SceneEmotion _dominantEmotion(List<ScenePlan> scenes) { final counts = <SceneEmotion, int>{}; for (final s in scenes) { counts[s.emotion] = (counts[s.emotion] ?? 0) + 1; } return counts.entries.reduce((a, b) => a.value >= b.value ? a : b).key; }
+          final cue = s.sfxCue ?? (s.index > 0 && (s.index % 4 == 0 || s.index % 4 == 3) ? 'whoosh' : null);
+          if (cue != null) {
+            final hit = await _audioLibrary.fetchSfx(sfxCue: cue, cacheDir: cache);
+            if (hit != null) sfx.add((path: hit, offsetMs: ms));
+          }
 }

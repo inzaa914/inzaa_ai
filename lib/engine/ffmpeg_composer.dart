@@ -33,7 +33,12 @@ class FfmpegCommandBuilder {
     return [
       '-y', '-stream_loop', '-1', '-i', asset.localPath!,
       '-t', durationSec,
-      '-vf', '$fit,fps=${format.fps},format=yuv420p',
+      '-vf', switch (scene.index % 4) {
+        0 => scene.index > 0 ? "$fit,rgbashift=rh=-8:bh=8:enable='lt(t,0.20)',fps=${format.fps},format=yuv420p" : '$fit,fps=${format.fps},format=yuv420p',
+        1 => "$fit,scale=trunc($w*1.06/2)*2:trunc($h*1.06/2)*2,crop=$w:$h,fps=${format.fps},format=yuv420p",
+        3 => "$fit,scale=trunc($w*1.05/2)*2:trunc($h*1.05/2)*2,crop=$w:$h,rgbashift=rh=7:bh=-7:enable='lt(t,0.18)',fps=${format.fps},format=yuv420p",
+        _ => '$fit,fps=${format.fps},format=yuv420p',
+      },
       '-an', '-c:v', 'libx264', '-preset', 'ultrafast', '-threads', '0', '-crf', '23',
       outputPath,
     ];
