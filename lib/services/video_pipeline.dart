@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:io';
 import 'dart:math';
 
@@ -181,12 +182,20 @@ class VideoPipeline {
         await Directory(cache).create(recursive: true);
         bgm = await _audioLibrary.fetchBackgroundMusic(emotion: _dominantEmotion(scenes), cacheDir: cache);
         var ms = 0;
+        final gPath = p.join(cache, 'glitch_cut.wav');
+        const n = 5280;
+        final b = Uint8List(44 + n * 2);
+        final d = ByteData.sublistView(b);
+        b.setAll(0, [82, 73, 70, 70, 0, 0, 0, 0, 87, 65, 86, 69, 102, 109, 116, 32, 16, 0, 0, 0, 1, 0, 1, 0, 192, 93, 0, 0, 128, 187, 0, 0, 2, 0, 16, 0, 100, 97, 116, 97, 0, 0, 0, 0]);
+        d.setUint32(4, 36 + n * 2, Endian.little); d.setUint32(40, n * 2, Endian.little);
+        for (var i = 0; i < n; i++) { d.setInt16(44 + i * 2, (((i ~/ (14 + (i ~/ 240) * 5)) % 2 == 0) ? 1 : -1) * (n - i) * 3, Endian.little); }
+        await File(gPath).writeAsBytes(b, flush: true);
         for (final s in scenes) {
           var cue = s.sfxCue; if (cue == null) { if (s.index > 0) { if (s.index % 4 == 0) cue = 'whoosh'; if (s.index % 4 == 3) cue = 'whoosh'; } } if (cue != null) {
             final hit = await _audioLibrary.fetchSfx(sfxCue: cue, cacheDir: cache);
             if (hit != null) sfx.add((path: hit, offsetMs: ms));
           }
-          ms += s.effectiveDurationMs;
+          if (s.index > 0) { if (s.index % 3 == 0) sfx.add((path: gPath, offsetMs: ms)); } ms += s.effectiveDurationMs;
         }
       }
 
