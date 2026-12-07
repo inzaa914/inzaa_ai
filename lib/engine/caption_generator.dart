@@ -127,7 +127,11 @@ class CaptionGenerator {
   }
 
   String _escapeAss(String input) =>
-      input.replaceAll(r'\', r'\\').replaceAll('{', r'\{').replaceAll('}', r'\}');
+      input
+          .replaceAll(r'\', r'\\')
+          .replaceAll('{', r'\{')
+          .replaceAll('}', r'\}')
+          .replaceAllMapped(RegExp(r'((?:[\u0915-\u0939\u0958-\u095F]\u093C?\u094D)*[\u0915-\u0939\u0958-\u095F]\u093C?)\u093F'), (m) => '\u093F${m[1]}');
 
   String _fmtTime(int totalMs) {
     final safe = totalMs < 0 ? 0 : totalMs;
