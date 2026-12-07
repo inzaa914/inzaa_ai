@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 
 import '../services/voice_service.dart';
@@ -162,6 +163,15 @@ class _ApiSettingsScreenState extends State<ApiSettingsScreen> {
                   ),
                 ),
               ],
+            ),
+            TextButton.icon(
+              onPressed: () {
+                final u = title == 'Cartesia' ? 'https://play.cartesia.ai/keys' : 'https://elevenlabs.io/docs/overview/administration/workspaces/api-keys';
+                Clipboard.setData(ClipboardData(text: u));
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Copied $u')));
+              },
+              icon: const Icon(Icons.key, size: 16),
+              label: const Text('Get API Key'),
             ),
           ],
         ),

@@ -122,7 +122,7 @@ class VoiceService {
             );
           })
           .where((v) => v.voiceId.isNotEmpty)
-          .take(30)
+          .take(12)
           .toList();
     } catch (_) {
       return const [];
