@@ -48,7 +48,7 @@ class VoiceService {
   final http.Client _client;
   final WavEnergyWordAligner _aligner;
 
-  static bool _isHiEn(Object raw) {
+  static bool _isHiEn(dynamic raw) {
     if (raw is! Map) return true;
     final s = '${raw['language'] ?? (raw['labels'] is Map ? raw['labels']['language'] : null) ?? ''}'.toLowerCase().trim();
     return s.isEmpty || s.startsWith('hi') || s.startsWith('en') || s.contains('hindi') || s.contains('english');
