@@ -274,7 +274,7 @@ class CaptionStylePreset {
       defaultPosition: CaptionPosition.center,
     ),
     CaptionStylePreset(
-      id: CaptionStyleId.newsBroadcast, geistTech, royalGold, cyberCyan, crimsonHook, emeraldClean, violetPop, warmEditorial, arcticMedium, solarBold,
+      id: CaptionStyleId.newsBroadcast,
       name: 'News Broadcast',
       primaryHex: '#FFFFFF',
       highlightHex: '#FFD600',
