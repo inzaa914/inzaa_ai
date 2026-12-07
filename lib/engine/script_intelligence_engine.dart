@@ -115,7 +115,7 @@ class ScriptIntelligenceEngine {
           rawText: unit,
         );
 
-        const angles = ['aerial view', 'wide shot', 'close up', 'deep blue']; visualKeywords.add('${visualKeywords.first} ${angles[scenes.length % angles.length]}'); final sfxCue = _detectSfx(unit);
+        const angles = ['aerial view', 'wide shot', 'close up', 'deep blue']; visualKeywords.insert(0, '${visualKeywords.first} ${angles[scenes.length % angles.length]}'); final sfxCue = _detectSfx(unit);
         final unitWords = countWords(unit);
         final wordsPerSecond = lang == 'hi' ? 2.3 : 2.5;
         final estimatedMs =
@@ -176,7 +176,7 @@ class ScriptIntelligenceEngine {
 
   List<String> _splitSentences(String text) {
     return text
-        .split(RegExp(r'(?<=[.!?।])\s+|\n+'))
+        .split(RegExp(r'(?<=[.!?।,])\s+|\n+'))
         .map((s) => s.trim())
         .where((s) => s.isNotEmpty)
         .toList();
@@ -189,7 +189,7 @@ class ScriptIntelligenceEngine {
 
     for (final sentence in sentences) {
       final count = countWords(sentence);
-      if (current.isNotEmpty && words + count > targetWords + 10) {
+      if (current.isNotEmpty && words + count > targetWords) {
         result.add(current.join(' '));
         current.clear();
         words = 0;

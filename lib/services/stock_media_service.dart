@@ -11,6 +11,23 @@ class StockMediaService {
   static const _pexelsProxy = String.fromEnvironment('INZAA_PEXELS_PROXY_URL');
   static const _pixabayKey = String.fromEnvironment('INZAA_PIXABAY_KEY');
   static const _ua = 'INZAA-AI/1.0 (Android)';
+  static const _coverrKey = String.fromEnvironment('INZAA_COVERR_KEY');
+  Future<List<StockMediaAsset>> _coverr(String q, String orient, Set<String> used) async {
+    final out = <StockMediaAsset>[];
+    if (_coverrKey.isEmpty) return out;
+    try {
+      final qp = {'query': q, 'page_size': '8', 'urls': 'true', 'api_key': _coverrKey};
+      if (orient == 'portrait') qp['filter'] = 'is_vertical:true';
+      final r = await _client.get(Uri.https('api.coverr.co', '/videos', qp)).timeout(const Duration(seconds: 8));
+      if (r.statusCode != 200) return out;
+      for (final raw in ((jsonDecode(r.body) as Map)['videos'] as List? ?? const [])) {
+        final h = raw as Map; final urls = h['urls'] as Map?;
+        final u = (urls?['mp4_preview'] as String?) ?? (urls?['mp4'] as String?);
+        if (u != null && !used.contains(u)) out.add(StockMediaAsset(provider: 'Coverr', mediaType: StockMediaType.video, downloadUrl: u, license: 'Coverr Free', attribution: '${h['title'] ?? 'Coverr'} (Coverr)'));
+      }
+    } catch (_) {}
+    return out;
+  }
 
   Future<StockMediaAsset> resolveAndDownload({
     required List<String> visualKeywords,
@@ -23,7 +40,7 @@ class StockMediaService {
     final candidates = <StockMediaAsset>[];
     for (final q in [...visualKeywords, 'ocean water', 'nature landscape', 'earth view'].take(4)) {
       candidates.addAll(await _pexels(q, orient, usedUrls));
-      candidates.addAll(await _pixabay(q, orient, usedUrls));
+      candidates.addAll(await _pixabay(q, orient, usedUrls)); if (candidates.isNotEmpty) break; candidates.addAll(await _coverr(q, orient, usedUrls)); if (candidates.isNotEmpty) break;
       candidates.addAll(await _nasa(q, usedUrls));
       candidates.addAll(await _openverse(q, usedUrls));
       candidates.addAll(await _wikimedia(q, usedUrls));
@@ -66,7 +83,7 @@ class StockMediaService {
     final out = <StockMediaAsset>[];
     if (_pixabayKey.isEmpty) return out;
     try {
-      final uri = Uri.https('pixabay.com', '/api/videos/', {'key': _pixabayKey, 'q': q, 'per_page': '12'});
+      final uri = Uri.https('pixabay.com', '/api/videos/', {'key': _pixabayKey, 'q': q, 'per_page': '20'});
       final r = await _client.get(uri).timeout(const Duration(seconds: 8));
       if (r.statusCode != 200) return out;
       for (final raw in ((jsonDecode(r.body) as Map)['hits'] as List? ?? const [])) {
@@ -76,8 +93,8 @@ class StockMediaService {
         final u = v?['url'] as String?;
         if (u != null && !used.contains(u)) {
           final item = StockMediaAsset(provider: 'Pixabay', mediaType: StockMediaType.video, downloadUrl: u, license: 'Pixabay Free', attribution: '${h['user'] ?? 'Pixabay'} (Pixabay)');
-          final isVert = ((v?['height'] as num?) ?? 0) >= ((v?['width'] as num?) ?? 1);
-          if (orient == 'portrait' && isVert) { out.insert(0, item); } else { out.add(item); }
+          final isVert = ((v?['height'] as num?) ?? 0) > ((v?['width'] as num?) ?? 0);
+          if (orient == 'portrait') { if (isVert) out.add(item); } else { out.add(item); }
         }
       }
     } catch (_) {}
