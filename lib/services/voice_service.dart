@@ -48,6 +48,7 @@ class VoiceService {
   final http.Client _client;
   final WavEnergyWordAligner _aligner;
 
+  static const _platform = MethodChannel('com.inzaa.ai/platform');
   static bool _isHiEn(dynamic raw) {
     if (raw is! Map) return true;
     final s = '${raw['language'] ?? (raw['labels'] is Map ? raw['labels']['language'] : null) ?? ''}'.toLowerCase().trim();
@@ -66,12 +67,9 @@ class VoiceService {
     VoiceOption(provider: 'default', providerLabel: 'Default (Free Local)', voiceId: 'hi:m2', name: 'Kabir (Story)'),
     VoiceOption(provider: 'default', providerLabel: 'Default (Free Local)', voiceId: 'hi:m3', name: 'Rohan (Clear)'),
   ];
-  static const _platform = MethodChannel('com.inzaa.ai/platform');
-      providerLabel: 'Default (Free Local)',
-      voiceId: 'hi:male',
-      name: 'Male Default',
-    ),
-  ];
+  static const _defaultElevenLabsVoiceId = 'EXAVITQu4vr4xnSDxMaL';
+  static const _defaultCartesiaVoiceId = '694f9389-aac1-45b6-b726-9d9369183238';
+
 
   Future<List<VoiceOption>> fetchAvailableVoices(VoiceSettings settings) async {
     final futures = <Future<List<VoiceOption>>>[
