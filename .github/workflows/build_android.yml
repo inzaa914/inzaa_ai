@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -28,3 +30,9 @@ jobs:
         with:
           name: inzaa-ai-debug-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk inzaa-ai.apk
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "INZAA AI Latest" --notes "Auto-built APK"
+          gh release upload latest inzaa-ai.apk --clobber
