@@ -115,7 +115,7 @@ class ScriptIntelligenceEngine {
           rawText: unit,
         );
 
-        const angles = ['aerial view', 'wide shot', 'close up', 'deep blue']; visualKeywords.insert(0, '${visualKeywords.first} ${angles[scenes.length % angles.length]}'); final sfxCue = _detectSfx(unit);
+        const angles = ['aerial view', 'wide shot', 'close up', 'cinematic']; visualKeywords.insert(0, '${visualKeywords.first} ${angles[scenes.length % angles.length]}'); final sfxCue = _detectSfx(unit);
         final unitWords = countWords(unit);
         final wordsPerSecond = lang == 'hi' ? 2.3 : 2.5;
         final estimatedMs =
@@ -307,6 +307,21 @@ class ScriptIntelligenceEngine {
   };
 
   static const Map<String, String> _objectLexicon = {
+    'आसमान': 'night sky stars', 'सितारे': 'starry night sky', 'तारे': 'starry night sky',
+    'आकाशगंगा': 'milky way galaxy', 'ब्रह्मांड': 'deep space nebula', 'ग्रह': 'planet space',
+    'पृथ्वी': 'planet earth space', 'अंतरिक्ष': 'outer space stars', 'सूरज': 'sunlight sky',
+    'चांद': 'full moon night', 'बादल': 'clouds sky', 'पहाड़': 'mountain peak',
+    'आग': 'fire flames', 'समुद्र': 'ocean waves', 'नदी': 'flowing river',
+    'जंगल': 'dense forest', 'पेड़': 'green trees', 'बारिश': 'rain drops',
+    'तूफान': 'lightning storm', 'बर्फ': 'snow winter', 'रेगिस्तान': 'sand desert',
+    'ज्वालामुखी': 'volcano lava', 'झरना': 'waterfall nature', 'जानवर': 'wildlife animals',
+    'पक्षी': 'birds flying', 'मछली': 'underwater fish', 'शेर': 'lion wildlife',
+    'सांप': 'snake closeup', 'इंसान': 'person silhouette', 'दिमाग': 'brain neural',
+    'दिल': 'heartbeat pulse', 'आंख': 'human eye', 'भीड़': 'city crowd',
+    'शहर': 'city skyline', 'सड़क': 'highway road', 'इमारत': 'tall skyscraper',
+    'मंदिर': 'ancient temple', 'महल': 'historic palace', 'युद्ध': 'ancient battle',
+    'जहाज': 'ocean ship', 'हवाई': 'airplane sky', 'रोबोट': 'futuristic robot',
+    'सोना': 'gold bars', 'दुनिया': 'earth globe', 'इतिहास': 'ancient ruins',
     'फोन': 'smartphone',
     'मोबाइल': 'smartphone',
     'लैपटॉप': 'laptop computer',
