@@ -196,3 +196,20 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+from notify import alert as _alert
+_orig_main = main
+def _guarded():
+    step = "Pipeline"
+    try:
+        _orig_main()
+    except Exception as e:
+        s = str(e)
+        if "generativelanguage" in s or "Analyzer" in s: step = "Gemini LLM"
+        elif "vertical clip" in s or "pixabay" in s.lower(): step = "Clips"
+        elif "YT " in s or "youtube" in s.lower(): step = "YouTube"
+        _alert(step, s)
+        raise
+
+if __name__ == "__main__":
+    _guarded()
