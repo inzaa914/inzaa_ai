@@ -16,7 +16,7 @@ def _plan(used_topics):
     tr = india_trends()
     p = (
         "Return strict JSON object only: subject (English), topic, "
-        "title ('HOOK | असली कहानी' in Hindi), description (Devanagari Hindi), tags (list), "
+        "title (curiosity Hindi title under 65 chars, never write the word HOOK), description (Devanagari Hindi), tags (list), "
         "thumb_text (2-3 Devanagari words), fallback_queries (4 topic-locked English keywords), "
         "scenes (8 items: narration, entity, visual, stat, headline). "
         "First 10s = sharp curiosity hook; end each scene with an open loop; pay off in scenes 7-8. "

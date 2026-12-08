@@ -17,11 +17,11 @@ def _fit_clip(src, dur, out_mp4):
 def _photo_clip(raw, dur, out_mp4, zoom_in=True):
     jpg = Path(out_mp4).with_suffix(".jpg")
     jpg.write_bytes(raw)
-    fr = max(90, int(dur * 30))
-    z = "min(zoom+0.0004,1.10)" if zoom_in else "if(eq(on,1),1.10,max(1.0,zoom-0.0004))"
-    vf = f"scale=2160:1215:force_original_aspect_ratio=increase,crop=2160:1215:(iw-ow)/2:(ih-oh)/6,zoompan=z='{z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={fr}:s=1920x1080:fps=30" + FX
+    # pan
+    x = f"min(240,t*240/{max(1.0,dur):.2f})" if zoom_in else f"max(0,240-t*240/{max(1.0,dur):.2f})"
+    vf = f"scale=2160:1216:force_original_aspect_ratio=increase,crop=2160:1216:(iw-ow)/2:(ih-oh)/6,crop=1920:1080:x='{x}':y=24,fps=30" + FX
     subprocess.run([
-        "ffmpeg", "-y", "-i", str(jpg), "-vf", vf, "-t", f"{dur:.2f}", "-an",
+        "ffmpeg", "-y", "-loop", "1", "-i", str(jpg), "-vf", vf, "-t", f"{dur:.2f}", "-an",
         "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p", str(out_mp4),
     ], check=True)
 def _pixabay_vid(q, used, dur, out_mp4):
