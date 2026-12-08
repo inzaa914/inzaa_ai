@@ -34,7 +34,7 @@ def _wikimedia_hd(q: str, used: set, dur: float, out_mp4: str):
     r = requests.get("https://commons.wikimedia.org/w/api.php", headers=UA, params={
         "action": "query", "generator": "search", "gsrnamespace": 6,
         "gsrsearch": f"{q} filetype:bitmap", "gsrlimit": 20,
-        "prop": "imageinfo", "iiprop": "url|size|mime", "iiurlwidth": 1200, "format": "json",
+        "prop": "imageinfo", "iiprop": "url|size|mime", "iiurlwidth": 1600, "format": "json",
     }, timeout=25)
     pages = (r.json().get("query") or {}).get("pages", {}) if r.status_code == 200 else {}
     for p in pages.values():
