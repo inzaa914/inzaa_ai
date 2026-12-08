@@ -41,14 +41,14 @@ def upload_and_thumb(mp4_path, thumb_path, meta, privacy="private"):
         _, res = req.next_chunk()
     vid = res["id"]
 
-    for _ in range(20):
+    for _ in range(12):
         st = yt.videos().list(part="processingDetails", id=vid).execute()
         proc = st["items"][0]["processingDetails"]["processingStatus"]
         if proc == "succeeded":
             break
         if proc in ("failed", "terminated"):
             raise RuntimeError(f"YT processing {proc}: {vid}")
-        time.sleep(15)
+        time.sleep(10)
 
     yt.thumbnails().set(
         videoId=vid,
