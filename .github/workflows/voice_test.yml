@@ -1,0 +1,21 @@
+name: Voice Test
+on:
+  workflow_dispatch:
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install edge-tts
+      - run: |
+          mkdir -p out
+          T="रात दो बजे उस कमरे का दरवाज़ा अपने आप खुला।"
+          edge-tts -v hi-IN-MadhurNeural -t "$T" --write-media out/1_madhur.mp3
+          edge-tts -v hi-IN-MadhurNeural --pitch=-6Hz --rate=-4% -t "$T" --write-media out/2_madhur_deep.mp3
+          edge-tts -v hi-IN-SwaraNeural --pitch=-3Hz --rate=-3% -t "$T" --write-media out/3_swara_deep.mp3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voice-samples
+          path: out/*.mp3
