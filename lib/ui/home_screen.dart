@@ -1,3 +1,4 @@
+import '../screens/yt_automation_screen.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -175,6 +176,7 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         title: const Text('INZAA AI'),
         actions: [
+          IconButton(icon: const Icon(Icons.auto_awesome), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const YtAutomationScreen()))),
           PopupMenuButton<String>(
             enabled: !_isGenerating,
             onSelected: (value) {
