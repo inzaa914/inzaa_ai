@@ -213,3 +213,22 @@ def _guarded():
 
 if __name__ == "__main__":
     _guarded()
+
+import time as _t
+def _gen_retry(bad_note=""):
+    last = None
+    for m in ("gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"):
+        for _ in range(2):
+            r = requests.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent",
+                params={"key": os.environ["LLM_API_KEY"]},
+                json={"contents": [{"parts": [{"text": f"Write 1 viral YouTube Short in {CFG['language']} on {CFG['niche']}. Avoid {HIST['topics'][-30:]}. ~{CFG['target_seconds']}s, numbers as words, 7-12 clauses (2.5-4.5s), 2-3 English visual words per query. {bad_note} JSON: {{\"topic\":\"\",\"title\":\"\",\"description\":\"\",\"tags\":[\"\"],\"thumb_text\":\"\",\"scenes\":[{{\"clause\":\"\",\"query\":\"\"}}]}}"}]}],
+                      "generationConfig": {"responseMimeType": "application/json"}},
+                timeout=60,
+            )
+            if r.status_code == 200:
+                return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+            last = f"{m} {r.status_code}: {r.text[:150]}"
+            _t.sleep(4)
+    raise RuntimeError(f"generativelanguage failed: {last}")
+generate_script = _gen_retry
