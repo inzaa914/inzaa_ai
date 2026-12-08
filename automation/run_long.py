@@ -13,7 +13,7 @@ def _plan(used_topics):
     tr = india_trends()
     p = (
         "Return strict JSON only: topic, title, description, tags (list), "
-        "thumb_text (2-4 Devanagari words), scenes (8 items: narration, visual). "
+        "subject (English name), thumb_text (2-4 Devanagari words), scenes (8 items: narration, entity, visual). "
         "Devanagari Hindi 4-5 min mini-documentary/history/mystery story (~80 Hindi words/scene). "
         f"Visual = 2-3 English photo keywords. Anchor to India trends if fitting: {tr}. "
         f"Avoid topics: {used_topics[-25:]}"
@@ -72,7 +72,7 @@ def run():
             subprocess.run(["ffmpeg", "-y", "-i", str(w0), "-i", str(fx), "-filter_complex", "[0:a][1:a]amix=inputs=2:duration=first:normalize=0[a]", "-map", "[a]", str(wav)], check=True)
         d = _dur(wav)
         mp4 = work / f"v{i}.mp4"
-        cid = fetch_wide(sc["visual"], used, d, mp4)
+        cid = fetch_wide(sc["visual"], used, d, mp4, sc.get("entity", ""), data.get("subject", ""))
         if i > 0 and i % 2 == 0:
             gm = work / f"vg{i}.mp4"
             subprocess.run(["ffmpeg", "-y", "-i", str(mp4), "-vf", "rgbashift=rh=7:bh=-7:enable='lt(t,0.22)'", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", str(gm)], check=True)
