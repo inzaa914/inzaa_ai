@@ -16,7 +16,7 @@ def _plan(used_topics):
     tr = india_trends()
     p = (
         "Return strict JSON object only: subject (English), topic, "
-        "title ('HOOK | असली कहानी' in Hindi), description, tags (list), "
+        "title ('HOOK | असली कहानी' in Hindi), description (Devanagari Hindi), tags (list), "
         "thumb_text (2-3 Devanagari words), fallback_queries (4 topic-locked English keywords), "
         "scenes (8 items: narration, entity, visual, stat, headline). "
         "First 10s = sharp curiosity hook; end each scene with an open loop; pay off in scenes 7-8. "
@@ -131,7 +131,7 @@ def run():
     (work / "a.txt").write_text("\n".join(f"file '{p.name}'" for p in auds))
     (work / "cap.srt").write_text("\n".join(f"{i}\n{_ts(a)} --> {_ts(b)}\n{tx}\n" for i, (a, b, tx) in enumerate(subs, 1)), encoding="utf-8")
     subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(work / "a.txt"), "-c:a", "aac", str(work / "vox.m4a")], check=True)
-    st = "Fontname=Noto Sans Devanagari,Fontsize=44,Bold=-1,ScaleX=100,Spacing=0,BorderStyle=3,BackColour=&HCC000000,Outline=12,Shadow=0,MarginV=55"
+    st = "Fontname=Noto Sans Devanagari,Fontsize=44,Bold=-1,ScaleX=100,Spacing=0,BorderStyle=1,OutlineColour=&HFF000000,BackColour=&H90000000,Outline=4,Shadow=2,MarginV=48"
     fc = "[1:a]asplit=2[v1][v2];[2:a][v2]sidechaincompress=threshold=0.02:ratio=6:attack=40:release=350[bg];[v1][bg]amix=inputs=2:duration=first:normalize=0[a]"
     final = work / "long.mp4"
     subprocess.run([

@@ -15,7 +15,7 @@ def _rip(d, x0, y0, x1, y1, rng):
     pts += [(x1 + rng.randint(-6, 6), y) for y in range(y0, y1, 16)]
     pts += [(x, y1 + rng.randint(-6, 6)) for x in range(x1, x0, -16)]
     pts += [(x0 + rng.randint(-6, 6), y) for y in range(y1, y0, -16)]
-    d.polygon(pts, fill=(10, 10, 12, 245), outline=(240, 240, 240, 235))
+    d.polygon(pts, fill=(10, 10, 12, 238), outline=(240, 240, 240, 235))
 def make_wide_thumb(clip_path, text, out_jpg, subject=""):
     im = None
     for fn in (_wiki_page_img, _commons_img):
@@ -31,15 +31,16 @@ def make_wide_thumb(clip_path, text, out_jpg, subject=""):
         subprocess.run(["ffmpeg", "-y", "-ss", "1.0", "-i", str(clip_path), "-frames:v", "1", png], check=True)
         im = Image.open(png).convert("RGB")
         os.remove(png)
-    base = Image.new("RGBA", (1280, 720), (10, 12, 16, 255))
-    left = ImageEnhance.Contrast(_face_fit(im, 720, 720).filter(ImageFilter.UnsharpMask(2, 160, 3))).enhance(1.32).convert("RGBA")
-    base.paste(left, (0, 0))
+    sharp = ImageEnhance.Contrast(_face_fit(im, 1280, 720).filter(ImageFilter.UnsharpMask(2, 160, 3))).enhance(1.25)
+    blur = ImageEnhance.Brightness(sharp.filter(ImageFilter.GaussianBlur(22)),).enhance(0.62)
+    mask = Image.new("L", (1280, 720), 0)
+    md = ImageDraw.Draw(mask)
+    for x in range(480, 740):
+        md.line([(x, 0), (x, 720)], fill=int(255 * (x - 480) / 260))
+    md.rectangle([740, 0, 1280, 720], fill=255)
+    base = Image.composite(blur, sharp, mask).convert("RGBA")
     ov = Image.new("RGBA", (1280, 720), (0, 0, 0, 0))
-    d = ImageDraw.Draw(ov)
-    for x in range(440, 760):
-        d.line([(x, 0), (x, 720)], fill=(10, 12, 16, int(255 * (x - 440) / 320)))
-    d.rectangle([760, 0, 1280, 720], fill=(10, 12, 16, 255))
-    rng = random.Random(text)
+    d, rng = ImageDraw.Draw(ov), random.Random(text)
     _rip(d, 610, 180, 1245, 345, rng)
     _rip(d, 595, 358, 1250, 525, rng)
     ws = (text or "असली सच").split()[:3]
