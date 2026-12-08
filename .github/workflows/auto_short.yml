@@ -20,6 +20,7 @@ jobs:
       - env:
           PIXABAY_KEY: ${{ secrets.PIXABAY_KEY }}
           INZAA_COVERR_KEY: ${{ secrets.COVERR_KEY }}
+          PEXELS_KEY: ${{ secrets.PEXELS_KEY }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           CARTESIA_API_KEY: ${{ secrets.CARTESIA_API_KEY }}
           CARTESIA_KABIR_VOICE_ID: ${{ secrets.CARTESIA_KABIR_VOICE_ID }}

@@ -96,7 +96,7 @@ def run():
             sh([
                 "ffmpeg", "-y", "-stream_loop", "-1", "-i", str(raw), "-t", f"{dur:.2f}",
                 "-vf", "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30",
-                "-an", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", str(cut),
+                "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", str(cut),
             ])
             segs.append(cut)
             auds.append(mp3)
@@ -110,8 +110,8 @@ def run():
         ass = tmp / "cap.ass"
         ass.write_text(
             "[Script Info]\nPlayResX: 1080\nPlayResY: 1920\n\n[V4+ Styles]\n"
-            "Format: Name,Fontname,Fontsize,PrimaryColour,OutlineColour,BorderStyle,Outline,Alignment,MarginV\n"
-            "Style: Default,Noto Sans Devanagari,56,&H00FFFFFF,&H00000000,1,4,2,560\n\n[Events]\n"
+            "Format: Name,Fontname,Fontsize,Bold,PrimaryColour,OutlineColour,BorderStyle,Outline,Alignment,MarginL,MarginR,MarginV\n"
+            "Style: Default,Noto Sans Devanagari,48,-1,&H00FFFFFF,&H00000000,1,5,2,90,90,560\n\n[Events]\n"
             "Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text\n" + "\n".join(lines) + "\n"
         )
         final_mp4 = tmp / "final.mp4"
@@ -121,13 +121,13 @@ def run():
                 "ffmpeg", "-y", "-i", str(vcat), "-i", str(acat), "-stream_loop", "-1", "-i", str(bgm),
                 "-filter_complex", f"[2:a]volume={CFG.get('bgm_volume', 0.14)}[bg];[1:a][bg]amix=inputs=2:duration=first[aout]",
                 "-map", "0:v", "-map", "[aout]", "-vf", f"subtitles={ass}",
-                "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
                 "-c:a", "aac", "-b:a", "128k", "-shortest", str(final_mp4),
             ])
         else:
             sh([
                 "ffmpeg", "-y", "-i", str(vcat), "-i", str(acat), "-vf", f"subtitles={ass}",
-                "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
                 "-c:a", "aac", "-b:a", "128k", "-shortest", str(final_mp4),
             ])
         thumb = tmp / "thumb.jpg"
