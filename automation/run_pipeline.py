@@ -265,4 +265,19 @@ def _safe_vert(query, used_ids, out_mp4):
     raise RuntimeError(f"No vertical clip: {query}")
 
 fetch_vertical_clip = _safe_vert
+
+def _vert_or_synth(query, used_ids, out_mp4):
+    try:
+        return _safe_vert(query, used_ids, out_mp4)
+    except Exception:
+        sh([
+            "ffmpeg", "-y", "-f", "lavfi",
+            "-i", "gradients=s=1080x1920:d=5:c0=0x0b1021:c1=0x1b2a4a:speed=0.08",
+            "-vf", "noise=alls=8:allf=t,fps=30",
+            "-t", "5", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+            str(out_mp4),
+        ])
+        return f"synth:{abs(hash(query)) % 10000}"
+
+fetch_vertical_clip = _vert_or_synth
 _guarded()
