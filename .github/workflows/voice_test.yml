@@ -5,17 +5,23 @@ jobs:
   gen:
     runs-on: ubuntu-latest
     steps:
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install edge-tts
+      - run: pip install piper-tts pathvalidate
       - run: |
-          mkdir -p out
+          mkdir -p out m
+          B="https://huggingface.co/rhasspy/piper-voices/resolve/main/hi/hi_IN"
+          curl -sL "$B/rohan/medium/hi_IN-rohan-medium.onnx" -o m/r.onnx
+          curl -sL "$B/rohan/medium/hi_IN-rohan-medium.onnx.json" -o m/r.onnx.json
+          curl -sL "$B/priyamvada/medium/hi_IN-priyamvada-medium.onnx" -o m/p.onnx
+          curl -sL "$B/priyamvada/medium/hi_IN-priyamvada-medium.onnx.json" -o m/p.onnx.json
           T="रात दो बजे उस कमरे का दरवाज़ा अपने आप खुला।"
-          edge-tts -v hi-IN-MadhurNeural -t "$T" --write-media out/1_madhur.mp3
-          edge-tts -v hi-IN-MadhurNeural --pitch=-6Hz --rate=-4% -t "$T" --write-media out/2_madhur_deep.mp3
-          edge-tts -v hi-IN-SwaraNeural --pitch=-3Hz --rate=-3% -t "$T" --write-media out/3_swara_deep.mp3
+          echo "$T" | piper -m m/r.onnx -f out/1_rohan.wav
+          ffmpeg -y -i out/1_rohan.wav -af "asetrate=22050*0.93,aresample=22050,atempo=1.05" out/2_rohan_deep.wav
+          echo "$T" | piper -m m/p.onnx -f out/3_priyamvada.wav
       - uses: actions/upload-artifact@v4
         with:
           name: voice-samples
-          path: out/*.mp3
+          path: out/*.wav
