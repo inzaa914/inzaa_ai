@@ -30,7 +30,7 @@ Return ONLY valid JSON:
 {{"topic":"short slug","title":"<=90 chars","description":"2 lines","tags":["t1","t2"],
 "thumb_text":"2-4 punchy words","scenes":[{{"clause":"...","query":"..."}}]}}"""
     r = requests.post(
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
         params={"key": os.environ["LLM_API_KEY"]},
         json={"contents": [{"parts": [{"text": prompt}]}],
               "generationConfig": {"responseMimeType": "application/json"}},
