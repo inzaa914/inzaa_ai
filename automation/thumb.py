@@ -15,7 +15,7 @@ def _rip(d, x0, y0, x1, y1, rng):
     pts += [(x0 + rng.randint(-9, 9), y) for y in range(y1, y0, -18)]
     d.polygon(pts, fill=(10, 10, 12, 242), outline=(235, 235, 235, 230))
 def make_thumb(clip_path, text, out_jpg):
-    png = out_jpg + ".png"
+    png = str(out_jpg) + ".png"
     subprocess.run(["ffmpeg", "-y", "-ss", "0.5", "-i", clip_path, "-frames:v", "1", png], check=True)
     im = Image.open(png).convert("RGB").resize((1080, 1920))
     os.remove(png)
