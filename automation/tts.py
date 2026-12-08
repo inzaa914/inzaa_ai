@@ -1,4 +1,5 @@
-import asyncio, os, requests, edge_tts
+import asyncio, os, time, requests, edge_tts
+from gtts import gTTS
 from notify import alert
 
 _warned = False
@@ -25,7 +26,14 @@ def synthesize(text: str, out_mp3: str) -> str:
         open(out_mp3, "wb").write(res.content)
         return "cartesia"
     if not _warned:
-        alert("Cartesia", f"HTTP {res.status_code}: {res.text[:180]} (edge-tts chala)")
+        alert("Cartesia", f"HTTP {res.status_code}: {res.text[:160]}")
         _warned = True
-    asyncio.run(edge_tts.Communicate(text, "hi-IN-MadhurNeural").save(out_mp3))
-    return "edge-tts"
+    for voice in ("hi-IN-MadhurNeural", "hi-IN-SwaraNeural"):
+        for _ in range(2):
+            try:
+                asyncio.run(edge_tts.Communicate(text, voice).save(out_mp3))
+                return "edge-tts"
+            except Exception:
+                time.sleep(2)
+    gTTS(text=text, lang="hi").save(out_mp3)
+    return "gtts"

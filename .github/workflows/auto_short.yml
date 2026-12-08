@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install google-api-python-client google-auth edge-tts pillow requests
+      - run: pip install google-api-python-client google-auth edge-tts gTTS pillow requests
       - env:
           PIXABAY_KEY: ${{ secrets.PIXABAY_KEY }}
           INZAA_COVERR_KEY: ${{ secrets.COVERR_KEY }}
