@@ -1,7 +1,10 @@
 import asyncio, os, requests, edge_tts
 from notify import alert
 
+_warned = False
+
 def synthesize(text: str, out_mp3: str) -> str:
+    global _warned
     res = requests.post(
         "https://api.cartesia.ai/tts/bytes",
         headers={
@@ -21,9 +24,8 @@ def synthesize(text: str, out_mp3: str) -> str:
     if res.status_code == 200:
         open(out_mp3, "wb").write(res.content)
         return "cartesia"
-    if res.status_code in (402, 429):
-        alert("Cartesia", "Credits/limit khatam. edge-tts fallback chala—nayi key daalo.")
-        asyncio.run(edge_tts.Communicate(text, "hi-IN-MadhurNeural").save(out_mp3))
-        return "edge-tts"
-    alert("Cartesia", f"HTTP {res.status_code}: {res.text[:200]}")
-    raise RuntimeError(f"Cartesia {res.status_code}")
+    if not _warned:
+        alert("Cartesia", f"HTTP {res.status_code}: {res.text[:180]} (edge-tts chala)")
+        _warned = True
+    asyncio.run(edge_tts.Communicate(text, "hi-IN-MadhurNeural").save(out_mp3))
+    return "edge-tts"
