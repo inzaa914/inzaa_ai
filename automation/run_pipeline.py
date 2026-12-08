@@ -138,6 +138,7 @@ def run():
     HIST_PATH.write_text(json.dumps(HIST, indent=2) + "\n")
     print("Published:", vid)
 
+from thumb import make_thumb
 if __name__ == "__main__":
     try:
         run()
