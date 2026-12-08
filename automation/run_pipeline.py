@@ -272,7 +272,7 @@ def _vert_or_synth(query, used_ids, out_mp4):
     except Exception:
         sh([
             "ffmpeg", "-y", "-f", "lavfi",
-            "-i", "gradients=s=1080x1920:d=5:c0=0x0b1021:c1=0x1b2a4a:speed=0.08",
+            "-i", "color=c=0x101828:s=1080x1920:r=30:d=5",
             "-vf", "noise=alls=8:allf=t,fps=30",
             "-t", "5", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
             str(out_mp4),
