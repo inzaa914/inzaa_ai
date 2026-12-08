@@ -55,17 +55,32 @@ def _ts(s):
     h, m = int(s // 3600), int((s % 3600) // 60)
     return f"{h:02d}:{m:02d}:{int(s % 60):02d},{int((s % 1) * 1000):03d}"
 
-def _write_srt(lines, srt):
-    srt.write_text("\n".join(f"{i}\n{_ts(a)} --> {_ts(b)}\n{tx}\n" for i, (a, b, tx) in enumerate(lines, 1)), encoding="utf-8")
+def _merge(segs, work):
+    rnd, cur = 0, list(segs)
+    while len(cur) > 1:
+        nxt = []
+        for i in range(0, len(cur), 2):
+            if i + 1 == len(cur):
+                nxt.append(cur[i])
+                continue
+            out = work / f"m_{rnd}_{i}.mp4"
+            off = max(0.5, _dur(cur[i]) - 1.0)
+            subprocess.run([
+                "ffmpeg", "-y", "-i", str(cur[i]), "-i", str(cur[i+1]),
+                "-filter_complex", f"[0:v][1:v]xfade=transition={random.choice(XF)}:duration=1.0:offset={off:.2f}[v]",
+                "-map", "[v]", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", str(out),
+            ], check=True)
+            nxt.append(out)
+        cur, rnd = nxt, rnd + 1
+    return cur[0]
 def run():
     hp = Path("automation/history.json")
     hist = json.loads(hp.read_text()) if hp.exists() else {"topics": [], "clip_ids": []}
     data = _plan(hist["topics"])
     work = Path("build_long")
     work.mkdir(exist_ok=True)
-    c_fx = work / "click.wav"
+    c_fx, bed = work / "click.wav", work / "bed.wav"
     subprocess.run(["ffmpeg", "-y", "-f", "lavfi", "-i", "sine=f=1900:r=44100", "-t", "0.03", "-ac", "1", "-af", "afade=t=out:st=0.005:d=0.025,volume=0.22", str(c_fx)], check=True)
-    bed = work / "bed.wav"
     subprocess.run(["ffmpeg", "-y", "-f", "lavfi", "-i", "anoisesrc=color=brown:r=44100", "-t", "600", "-ac", "1", "-af", "lowpass=f=140,volume=0.06", str(bed)], check=True)
     used, segs, auds, subs, cur, cut = set(hist["clip_ids"]), [], [], [], 0.0, 0
     for i, sc in enumerate(data["scenes"][:8]):
@@ -73,12 +88,10 @@ def run():
         _rohan(sc["narration"], w0)
         sd = _dur(w0)
         n = max(1, round(sd / 5.0))
-        cd = sd / n
-        ws = sc["narration"].split()
+        cd, ws = sd / n, sc["narration"].split()
         step = max(1, math.ceil(len(ws) / n))
         for j in range(n):
-            chunk_w = work / f"a{i}_{j}.wav"
-            raw_c = work / f"r{i}_{j}.wav"
+            raw_c, chunk_w = work / f"r{i}_{j}.wav", work / f"a{i}_{j}.wav"
             subprocess.run(["ffmpeg", "-y", "-ss", f"{j*cd:.2f}", "-t", f"{cd:.2f}", "-i", str(w0), str(raw_c)], check=True)
             if cut == 0:
                 chunk_w = raw_c
@@ -96,19 +109,9 @@ def run():
                 subs.append((cur, cur + cd, tx))
             cur += cd
             cut += 1
-    vid = segs[0]
-    for k, nxt in enumerate(segs[1:], 1):
-        out_v = work / f"xf_{k}.mp4"
-        off = max(0.5, _dur(vid) - 1.0)
-        tr = random.choice(XF)
-        subprocess.run([
-            "ffmpeg", "-y", "-i", str(vid), "-i", str(nxt),
-            "-filter_complex", f"[0:v][1:v]xfade=transition={tr}:duration=1.0:offset={off:.2f}[v]",
-            "-map", "[v]", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", str(out_v),
-        ], check=True)
-        vid = out_v
+    vid = _merge(segs, work)
     (work / "a.txt").write_text("\n".join(f"file '{p.name}'" for p in auds))
-    _write_srt(subs, work / "cap.srt")
+    (work / "cap.srt").write_text("\n".join(f"{i}\n{_ts(a)} --> {_ts(b)}\n{tx}\n" for i, (a, b, tx) in enumerate(subs, 1)), encoding="utf-8")
     subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(work / "a.txt"), "-c:a", "aac", str(work / "vox.m4a")], check=True)
     st = "Fontname=Noto Sans Devanagari,Fontsize=44,Bold=-1,ScaleX=100,Spacing=0,BorderStyle=3,BackColour=&HCC000000,Outline=12,Shadow=0,MarginV=55"
     final = work / "long.mp4"
