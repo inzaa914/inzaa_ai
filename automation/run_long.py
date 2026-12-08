@@ -1,4 +1,4 @@
-import json, math, os, re, subprocess, time
+import json, math, os, random, re, subprocess, time
 from pathlib import Path
 import requests
 from gtts import gTTS
@@ -9,10 +9,12 @@ from media_wide import fetch_wide
 from thumb_wide import make_wide_thumb
 from trends import india_trends
 
+XF = ["wipeleft", "wiperight", "slideleft", "slideright", "smoothleft", "circleopen"]
+
 def _plan(used_topics):
     tr = india_trends()
     p = (
-        "Return strict JSON only: subject (English name), topic, title, description, tags (list), "
+        "Return strict JSON object only: subject (English name), topic, title, description, tags (list), "
         "thumb_text (2-4 Devanagari words), scenes (8 items: narration, entity, visual). "
         "Devanagari Hindi 4-5 min mini-documentary/history/mystery story (~80 Hindi words/scene). "
         f"Visual = 2-3 English keywords. Anchor to India trends if fitting: {tr}. "
@@ -28,7 +30,8 @@ def _plan(used_topics):
             )
             if r.status_code == 200:
                 t = r.json()["candidates"][0]["content"]["parts"][0]["text"]
-                return json.loads(re.sub(r"^```json|```$", "", t.strip(), flags=re.M))
+                obj = json.loads(re.sub(r"^```json|```$", "", t.strip(), flags=re.M))
+                return obj[0] if isinstance(obj, list) else obj
         except Exception:
             pass
     raise RuntimeError("Gemini failed")
@@ -60,8 +63,7 @@ def run():
     data = _plan(hist["topics"])
     work = Path("build_long")
     work.mkdir(exist_ok=True)
-    g_fx, c_fx = work / "glitch.wav", work / "click.wav"
-    subprocess.run(["ffmpeg", "-y", "-f", "lavfi", "-i", "anoisesrc=color=white:r=44100", "-t", "0.18", "-ac", "1", "-af", "bandpass=f=2200:w=1600,volume=0.14", str(g_fx)], check=True)
+    c_fx = work / "click.wav"
     subprocess.run(["ffmpeg", "-y", "-f", "lavfi", "-i", "sine=f=1900:r=44100", "-t", "0.03", "-ac", "1", "-af", "afade=t=out:st=0.005:d=0.025,volume=0.22", str(c_fx)], check=True)
     bed = work / "bed.wav"
     subprocess.run(["ffmpeg", "-y", "-f", "lavfi", "-i", "anoisesrc=color=brown:r=44100", "-t", "600", "-ac", "1", "-af", "lowpass=f=140,volume=0.06", str(bed)], check=True)
@@ -81,14 +83,9 @@ def run():
             if cut == 0:
                 chunk_w = raw_c
             else:
-                fx = g_fx if cut % 2 == 0 else c_fx
-                subprocess.run(["ffmpeg", "-y", "-i", str(raw_c), "-i", str(fx), "-filter_complex", "[0:a][1:a]amix=inputs=2:duration=first:normalize=0[a]", "-map", "[a]", str(chunk_w)], check=True)
+                subprocess.run(["ffmpeg", "-y", "-i", str(raw_c), "-i", str(c_fx), "-filter_complex", "[0:a][1:a]amix=inputs=2:duration=first:normalize=0[a]", "-map", "[a]", str(chunk_w)], check=True)
             mp4 = work / f"v{i}_{j}.mp4"
-            cid = fetch_wide(sc["visual"], used, cd, mp4, sc.get("entity", ""), data.get("subject", ""))
-            if cut > 0 and cut % 2 == 0:
-                gm = work / f"vg{i}_{j}.mp4"
-                subprocess.run(["ffmpeg", "-y", "-i", str(mp4), "-vf", "rgbashift=rh=7:bh=-7:enable='lt(t,0.22)'", "-an", "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p", str(gm)], check=True)
-                mp4 = gm
+            cid = fetch_wide(sc["visual"], used, cd + (1.0 if cut > 0 else 0.0), mp4, sc.get("entity", ""), data.get("subject", ""))
             if cid:
                 used.add(cid)
                 hist["clip_ids"].append(cid)
@@ -99,15 +96,24 @@ def run():
                 subs.append((cur, cur + cd, tx))
             cur += cd
             cut += 1
-    (work / "v.txt").write_text("\n".join(f"file '{p.name}'" for p in segs))
+    vid = segs[0]
+    for k, nxt in enumerate(segs[1:], 1):
+        out_v = work / f"xf_{k}.mp4"
+        off = max(0.5, _dur(vid) - 1.0)
+        tr = random.choice(XF)
+        subprocess.run([
+            "ffmpeg", "-y", "-i", str(vid), "-i", str(nxt),
+            "-filter_complex", f"[0:v][1:v]xfade=transition={tr}:duration=1.0:offset={off:.2f}[v]",
+            "-map", "[v]", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", str(out_v),
+        ], check=True)
+        vid = out_v
     (work / "a.txt").write_text("\n".join(f"file '{p.name}'" for p in auds))
     _write_srt(subs, work / "cap.srt")
-    subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(work / "v.txt"), "-c", "copy", str(work / "vid.mp4")], check=True)
     subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(work / "a.txt"), "-c:a", "aac", str(work / "vox.m4a")], check=True)
     st = "Fontname=Noto Sans Devanagari,Fontsize=44,Bold=-1,ScaleX=100,Spacing=0,BorderStyle=3,BackColour=&HCC000000,Outline=12,Shadow=0,MarginV=55"
     final = work / "long.mp4"
     subprocess.run([
-        "ffmpeg", "-y", "-i", str(work / "vid.mp4"), "-i", str(work / "vox.m4a"), "-stream_loop", "-1", "-i", str(bed),
+        "ffmpeg", "-y", "-i", str(vid), "-i", str(work / "vox.m4a"), "-stream_loop", "-1", "-i", str(bed),
         "-vf", f"subtitles={work}/cap.srt:force_style='{st}'",
         "-filter_complex", "[1:a][2:a]amix=inputs=2:duration=first:normalize=0[a]",
         "-map", "0:v", "-map", "[a]", "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(final),
@@ -123,12 +129,12 @@ def run():
         "snippet": {"title": data["title"][:95], "description": desc, "tags": tags, "categoryId": "27"},
         "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False},
     }, media_body=MediaFileUpload(str(final), chunksize=-1, resumable=True)).execute()
-    vid = res["id"]
+    vid_id = res["id"]
     for _ in range(18):
-        if yt.videos().list(part="processingDetails", id=vid).execute()["items"][0]["processingDetails"]["processingStatus"] == "succeeded":
+        if yt.videos().list(part="processingDetails", id=vid_id).execute()["items"][0]["processingDetails"]["processingStatus"] == "succeeded":
             break
         time.sleep(10)
-    yt.thumbnails().set(videoId=vid, media_body=MediaFileUpload(str(thumb))).execute()
+    yt.thumbnails().set(videoId=vid_id, media_body=MediaFileUpload(str(thumb))).execute()
     hist["topics"].append(data["topic"])
     hist["clip_ids"] = hist["clip_ids"][-300:]
     hp.write_text(json.dumps(hist, ensure_ascii=False, indent=2))
