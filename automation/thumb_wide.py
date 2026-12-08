@@ -20,9 +20,12 @@ def make_wide_thumb(clip_path, text, out_jpg, subject=""):
     im = None
     for fn in (_wiki_page_img, _commons_img):
         if subject and im is None:
-            _, u = fn(subject, set(), 700)
-            if u:
-                im = Image.open(io.BytesIO(requests.get(u, headers=UA, timeout=25).content)).convert("RGB")
+            try:
+                _, u = fn(subject, set(), 700)
+                if u:
+                    im = Image.open(io.BytesIO(requests.get(u, headers=UA, timeout=25).content)).convert("RGB")
+            except Exception:
+                im = None
     if im is None:
         png = str(out_jpg) + ".png"
         subprocess.run(["ffmpeg", "-y", "-ss", "1.0", "-i", str(clip_path), "-frames:v", "1", png], check=True)
@@ -34,8 +37,7 @@ def make_wide_thumb(clip_path, text, out_jpg, subject=""):
     ov = Image.new("RGBA", (1280, 720), (0, 0, 0, 0))
     d = ImageDraw.Draw(ov)
     for x in range(440, 760):
-        a = int(255 * (x - 440) / 320)
-        d.line([(x, 0), (x, 720)], fill=(10, 12, 16, a))
+        d.line([(x, 0), (x, 720)], fill=(10, 12, 16, int(255 * (x - 440) / 320)))
     d.rectangle([760, 0, 1280, 720], fill=(10, 12, 16, 255))
     rng = random.Random(text)
     _rip(d, 610, 180, 1245, 345, rng)
