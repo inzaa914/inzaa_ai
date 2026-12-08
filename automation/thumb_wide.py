@@ -42,7 +42,7 @@ def make_wide_thumb(clip_path, text, out_jpg, subject=""):
     rng = random.Random(text)
     _rip(d, 610, 180, 1245, 345, rng)
     _rip(d, 595, 358, 1250, 525, rng)
-    ws = (text or "अनसुलझा सच").split()
+    ws = (text or "असली सच").split()[:3]
     l1 = " ".join(ws[:-2]) if len(ws) > 2 else ws[0]
     rest = ws[-2:] if len(ws) > 2 else ws[1:]
     ft = ImageFont.truetype(F, 74)

@@ -1,5 +1,6 @@
 import os, re, subprocess, requests
 from pathlib import Path
+from cards import make_card
 
 UA = {"User-Agent": "InzaaAI/1.0 (https://github.com/inzaa914/inzaa_ai)"}
 OLD = re.compile(r"(18\d\d|19[0-8]\d|painting|engraving|drawing|museum|scan|sketch|vintage|statue|logo|icon|flag)", re.I)
@@ -10,19 +11,18 @@ def _fit_clip(src, dur, out_mp4):
     subprocess.run([
         "ffmpeg", "-y", "-stream_loop", "-1", "-i", str(src),
         "-t", f"{dur:.2f}", "-vf", vf, "-an",
-        "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p",
-        str(out_mp4),
+        "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p", str(out_mp4),
     ], check=True)
 
-def _photo_clip(raw, dur, out_mp4):
+def _photo_clip(raw, dur, out_mp4, zoom_in=True):
     jpg = Path(out_mp4).with_suffix(".jpg")
     jpg.write_bytes(raw)
     fr = max(90, int(dur * 30))
-    vf = f"scale=2160:1215:force_original_aspect_ratio=increase,crop=2160:1215:(iw-ow)/2:(ih-oh)/6,zoompan=z='min(zoom+0.0004,1.10)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={fr}:s=1920x1080:fps=30" + FX
+    z = "min(zoom+0.0004,1.10)" if zoom_in else "if(eq(on,1),1.10,max(1.0,zoom-0.0004))"
+    vf = f"scale=2160:1215:force_original_aspect_ratio=increase,crop=2160:1215:(iw-ow)/2:(ih-oh)/6,zoompan=z='{z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={fr}:s=1920x1080:fps=30" + FX
     subprocess.run([
         "ffmpeg", "-y", "-i", str(jpg), "-vf", vf, "-t", f"{dur:.2f}", "-an",
-        "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p",
-        str(out_mp4),
+        "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p", str(out_mp4),
     ], check=True)
 def _pixabay_vid(q, used, dur, out_mp4):
     pk = os.getenv("PIXABAY_KEY", "").strip()
@@ -116,25 +116,36 @@ def _coverr_vid(q, used, dur, out_mp4):
         pass
     return None
 
-def fetch_wide(q, used, dur, out_mp4, entity="", subject=""):
+def fetch_wide(q, used, dur, out_mp4, entity="", subject="", fallbacks=None, zoom_in=True, headline=""):
+    qs = [x for x in [q] + list(fallbacks or []) if x]
     if entity:
-        cid, u = _wiki_page_img(entity, used)
-        if u:
-            _photo_clip(requests.get(u, headers=UA, timeout=30).content, dur, out_mp4)
-            return cid
-    for fn in (_pixabay_vid, _coverr_vid):
-        cid = fn(q, used, dur, out_mp4)
-        if cid:
-            return cid
-    cid, u = _pixabay_img(q, used)
-    if u:
-        _photo_clip(requests.get(u, headers=UA, timeout=30).content, dur, out_mp4)
-        return cid
-    for term in [x for x in (entity, q, subject, "India city") if x]:
-        cid, u = _commons_img(term, used)
-        if u:
-            _photo_clip(requests.get(u, headers=UA, timeout=30).content, dur, out_mp4)
-            return cid
-    cid, u = _commons_img("stadium crowd", set())
-    _photo_clip(requests.get(u, headers=UA, timeout=30).content, dur, out_mp4)
+        try:
+            cid, u = _wiki_page_img(entity, used)
+            if u:
+                _photo_clip(requests.get(u, headers=UA, timeout=30).content, dur, out_mp4, zoom_in)
+                return cid
+        except Exception:
+            pass
+    for term in qs:
+        for fn in (_pixabay_vid, _coverr_vid):
+            cid = fn(term, used, dur, out_mp4)
+            if cid:
+                return cid
+    for term in qs:
+        try:
+            cid, u = _pixabay_img(term, used)
+            if u:
+                _photo_clip(requests.get(u, headers=UA, timeout=30).content, dur, out_mp4, zoom_in)
+                return cid
+        except Exception:
+            pass
+    for term in [x for x in [entity] + qs + [subject] if x]:
+        try:
+            cid, u = _commons_img(term, used)
+            if u:
+                _photo_clip(requests.get(u, headers=UA, timeout=30).content, dur, out_mp4, zoom_in)
+                return cid
+        except Exception:
+            pass
+    make_card(subject or "मुख्य बिंदु", headline or q, dur, out_mp4)
     return ""

@@ -5,6 +5,7 @@ from gtts import gTTS
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
+from cards import make_card
 from media_wide import fetch_wide
 from thumb_wide import make_wide_thumb
 from trends import india_trends
@@ -14,11 +15,13 @@ XF = ["wipeleft", "wiperight", "slideleft", "slideright", "smoothleft", "circleo
 def _plan(used_topics):
     tr = india_trends()
     p = (
-        "Return strict JSON object only: subject (English name), topic, title, description, tags (list), "
-        "thumb_text (2-4 Devanagari words), scenes (8 items: narration, entity, visual). "
-        "Devanagari Hindi 4-5 min mini-documentary/history/mystery story (~80 Hindi words/scene). "
-        f"Visual = 2-3 English keywords. Anchor to India trends if fitting: {tr}. "
-        f"Avoid topics: {used_topics[-25:]}"
+        "Return strict JSON object only: subject (English), topic, "
+        "title ('HOOK | असली कहानी' in Hindi), description, tags (list), "
+        "thumb_text (2-3 Devanagari words), fallback_queries (4 topic-locked English keywords), "
+        "scenes (8 items: narration, entity, visual, stat, headline). "
+        "First 10s = sharp curiosity hook; end each scene with an open loop; pay off in scenes 7-8. "
+        f"~80 Devanagari Hindi words/scene. Anchor to India trends if fitting: {tr}. "
+        f"Avoid: {used_topics[-25:]}"
     )
     k = os.environ["LLM_API_KEY"]
     for m in ("gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.1-flash-lite") * 2:
@@ -44,7 +47,10 @@ def _rohan(txt, wav):
         mp3 = wav.with_suffix(".mp3")
         gTTS(txt, lang="hi").save(str(mp3))
         subprocess.run(["ffmpeg", "-y", "-i", str(mp3), str(raw)], check=True)
-    af = "silenceremove=start_periods=1:start_threshold=-40dB:stop_periods=-1:stop_duration=0.22:stop_threshold=-40dB"
+    af = (
+        "silenceremove=start_periods=1:start_threshold=-40dB:stop_periods=-1:stop_duration=0.22:stop_threshold=-40dB,"
+        "highpass=f=85,equalizer=f=3200:t=q:w=1.2:g=3,loudnorm=I=-14:TP=-1.5:LRA=9"
+    )
     subprocess.run(["ffmpeg", "-y", "-i", str(raw), "-ar", "44100", "-ac", "1", "-af", af, str(wav)], check=True)
 
 def _dur(p):
@@ -79,34 +85,46 @@ def run():
     data = _plan(hist["topics"])
     work = Path("build_long")
     work.mkdir(exist_ok=True)
-    c_fx, bed = work / "click.wav", work / "bed.wav"
-    subprocess.run(["ffmpeg", "-y", "-f", "lavfi", "-i", "sine=f=1900:r=44100", "-t", "0.03", "-ac", "1", "-af", "afade=t=out:st=0.005:d=0.025,volume=0.22", str(c_fx)], check=True)
-    subprocess.run(["ffmpeg", "-y", "-f", "lavfi", "-i", "anoisesrc=color=brown:r=44100", "-t", "600", "-ac", "1", "-af", "lowpass=f=140,volume=0.06", str(bed)], check=True)
+    shift_fx = work / "shift.wav"
+    subprocess.run([
+        "ffmpeg", "-y", "-f", "lavfi", "-i", "anoisesrc=color=pink:r=44100", "-t", "0.35", "-ac", "1",
+        "-af", "lowpass=f=650,afade=t=in:st=0:d=0.10,afade=t=out:st=0.12:d=0.23,volume=0.22", str(shift_fx),
+    ], check=True)
+    bed = Path("automation/assets/bgm.mp3")
+    if not bed.exists():
+        bed = work / "bed.wav"
+        subprocess.run(["ffmpeg", "-y", "-f", "lavfi", "-i", "anoisesrc=color=brown:r=44100", "-t", "600", "-ac", "1", "-af", "lowpass=f=140,volume=0.12", str(bed)], check=True)
     used, segs, auds, subs, cur, cut = set(hist["clip_ids"]), [], [], [], 0.0, 0
+    fbs = data.get("fallback_queries", [])
     for i, sc in enumerate(data["scenes"][:8]):
         w0 = work / f"w{i}.wav"
         _rohan(sc["narration"], w0)
         sd = _dur(w0)
-        n = max(1, round(sd / 5.0))
+        n = 3 if sd > 24 else 2
         cd, ws = sd / n, sc["narration"].split()
         step = max(1, math.ceil(len(ws) / n))
         for j in range(n):
             raw_c, chunk_w = work / f"r{i}_{j}.wav", work / f"a{i}_{j}.wav"
             subprocess.run(["ffmpeg", "-y", "-ss", f"{j*cd:.2f}", "-t", f"{cd:.2f}", "-i", str(w0), str(raw_c)], check=True)
-            if cut == 0:
-                chunk_w = raw_c
+            if j == 0 and i > 0:
+                subprocess.run(["ffmpeg", "-y", "-i", str(raw_c), "-i", str(shift_fx), "-filter_complex", "[0:a][1:a]amix=inputs=2:duration=first:normalize=0[a]", "-map", "[a]", str(chunk_w)], check=True)
             else:
-                subprocess.run(["ffmpeg", "-y", "-i", str(raw_c), "-i", str(c_fx), "-filter_complex", "[0:a][1:a]amix=inputs=2:duration=first:normalize=0[a]", "-map", "[a]", str(chunk_w)], check=True)
-            mp4 = work / f"v{i}_{j}.mp4"
-            cid = fetch_wide(sc["visual"], used, cd + (1.0 if cut > 0 else 0.0), mp4, sc.get("entity", ""), data.get("subject", ""))
-            if cid:
-                used.add(cid)
-                hist["clip_ids"].append(cid)
+                chunk_w = raw_c
+            mp4, vd = work / f"v{i}_{j}.mp4", cd + (1.0 if cut > 0 else 0.0)
+            if j == 0 and sc.get("stat"):
+                make_card(sc["stat"], sc.get("headline", ""), vd, mp4)
+            else:
+                cid = fetch_wide(sc["visual"], used, vd, mp4, sc.get("entity", "") if j == 1 else "", data.get("subject", ""), fbs, cut % 2 == 0, sc.get("headline", ""))
+                if cid:
+                    used.add(cid)
+                    hist["clip_ids"].append(cid)
             segs.append(mp4)
             auds.append(chunk_w)
-            tx = " ".join(ws[j*step:(j+1)*step])
-            if tx:
-                subs.append((cur, cur + cd, tx))
+            bws = ws[j*step:(j+1)*step]
+            half = max(1, math.ceil(len(bws) / 2))
+            for q_idx, part in enumerate((bws[:half], bws[half:])):
+                if part:
+                    subs.append((cur + q_idx * (cd / 2), cur + (q_idx + 1) * (cd / 2), " ".join(part)))
             cur += cd
             cut += 1
     vid = _merge(segs, work)
@@ -114,15 +132,16 @@ def run():
     (work / "cap.srt").write_text("\n".join(f"{i}\n{_ts(a)} --> {_ts(b)}\n{tx}\n" for i, (a, b, tx) in enumerate(subs, 1)), encoding="utf-8")
     subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(work / "a.txt"), "-c:a", "aac", str(work / "vox.m4a")], check=True)
     st = "Fontname=Noto Sans Devanagari,Fontsize=44,Bold=-1,ScaleX=100,Spacing=0,BorderStyle=3,BackColour=&HCC000000,Outline=12,Shadow=0,MarginV=55"
+    fc = "[1:a]asplit=2[v1][v2];[2:a][v2]sidechaincompress=threshold=0.02:ratio=6:attack=40:release=350[bg];[v1][bg]amix=inputs=2:duration=first:normalize=0[a]"
     final = work / "long.mp4"
     subprocess.run([
         "ffmpeg", "-y", "-i", str(vid), "-i", str(work / "vox.m4a"), "-stream_loop", "-1", "-i", str(bed),
         "-vf", f"subtitles={work}/cap.srt:force_style='{st}'",
-        "-filter_complex", "[1:a][2:a]amix=inputs=2:duration=first:normalize=0[a]",
+        "-filter_complex", fc,
         "-map", "0:v", "-map", "[a]", "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(final),
     ], check=True)
     thumb = work / "thumb.jpg"
-    make_wide_thumb(segs[0], data["thumb_text"], thumb, data.get("subject", ""))
+    make_wide_thumb(segs[1] if len(segs) > 1 else segs[0], data["thumb_text"], thumb, data.get("subject", ""))
     tags = [t for t in data.get("tags", [])[:12] if "short" not in t.lower()]
     hs = " ".join("#" + re.sub(r"\W+", "", t) for t in ([data.get("subject", "")] + tags)[:5] if re.sub(r"\W+", "", t))
     desc = f"{data['description']}\n\n{hs}".strip()
