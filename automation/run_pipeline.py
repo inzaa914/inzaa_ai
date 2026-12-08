@@ -232,3 +232,6 @@ def _gen_retry(bad_note=""):
             _t.sleep(4)
     raise RuntimeError(f"generativelanguage failed: {last}")
 generate_script = _gen_retry
+
+if __name__ == "__main__":
+    _guarded()
