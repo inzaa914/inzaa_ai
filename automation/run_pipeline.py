@@ -233,5 +233,36 @@ def _gen_retry(bad_note=""):
     raise RuntimeError(f"generativelanguage failed: {last}")
 generate_script = _gen_retry
 
-if __name__ == "__main__":
-    _guarded()
+def _safe_vert(query, used_ids, out_mp4):
+    for q in (query, "dark night", "city rain", "abstract"):
+        try:
+            res = requests.get("https://pixabay.com/api/videos/", params={"key": os.environ["PIXABAY_KEY"], "q": q, "per_page": 20}, timeout=30)
+            hits = res.json().get("hits", []) if res.status_code == 200 else []
+        except Exception:
+            hits = []
+        for hit in hits:
+            cid = f"px:{hit['id']}"
+            if cid in used_ids:
+                continue
+            for v in hit.get("videos", {}).values():
+                if v.get("height", 0) > v.get("width", 0) and v.get("url"):
+                    Path(out_mp4).write_bytes(requests.get(v["url"], timeout=60).content)
+                    return cid
+        ckey = os.environ.get("INZAA_COVERR_KEY")
+        if ckey:
+            try:
+                cr = requests.get("https://api.coverr.co/videos", params={"api_key": ckey, "query": q, "page_size": 20}, timeout=30)
+                chits = cr.json().get("hits", []) if cr.status_code == 200 else []
+            except Exception:
+                chits = []
+            for hit in chits:
+                cid = f"cv:{hit.get('id')}"
+                dims = hit.get("dims") or {}
+                url = (hit.get("urls") or {}).get("mp4")
+                if cid not in used_ids and dims.get("height", 0) > dims.get("width", 0) and url:
+                    Path(out_mp4).write_bytes(requests.get(url, timeout=60).content)
+                    return cid
+    raise RuntimeError(f"No vertical clip: {query}")
+
+fetch_vertical_clip = _safe_vert
+_guarded()
