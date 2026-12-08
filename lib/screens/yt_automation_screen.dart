@@ -14,130 +14,125 @@ class YtAutomationScreen extends StatefulWidget {
 
 class _YtAutomationScreenState extends State<YtAutomationScreen> {
   static const _repo = 'inzaa914/inzaa_ai';
-  static const _secretKeys = [
-    'PIXABAY_KEY', 'INZAA_COVERR_KEY', 'LLM_API_KEY',
-    'CARTESIA_API_KEY', 'CARTESIA_KABIR_VOICE_ID',
-    'NTFY_TOPIC', 'YT_CLIENT_ID', 'YT_CLIENT_SECRET',
-  ];
+  static const _keys = ['LLM_API_KEY', 'CARTESIA_API_KEY', 'CARTESIA_KABIR_VOICE_ID', 'PIXABAY_KEY', 'INZAA_COVERR_KEY', 'NTFY_TOPIC'];
   final _store = const FlutterSecureStorage();
   final _patCtrl = TextEditingController();
-  final _nicheCtrl = TextEditingController(text: 'dark psychology facts');
-  final _ctrls = {for (final k in _secretKeys) k: TextEditingController()};
-  Set<String> _setSecrets = {};
-  bool _enabled = true, _busy = false;
+  final _ctrls = {for (final k in _keys) k: TextEditingController()};
+  Set<String> _set = {};
+  List _videos = [];
+  bool _enabled = true, _busy = false, _ytOk = false;
   String _status = '';
 
   @override
   void initState() {
     super.initState();
-    _store.read(key: 'gh_pat').then((p) {
-      if (p != null && mounted) { _patCtrl.text = p; _refreshSecrets(); }
-    });
+    _boot();
   }
 
-  Map<String, String> _hdr(String pat) => {
-    'Authorization': 'Bearer $pat',
-    'Accept': 'application/vnd.github+json',
-    'X-GitHub-Api-Version': '2022-11-28',
-  };
+  Future<void> _boot() async {
+    final pat = await _store.read(key: 'gh_pat');
+    final rt = await _store.read(key: 'yt_rt');
+    if (pat != null && mounted) { _patCtrl.text = pat; _sync(); }
+    if (rt != null && mounted) { setState(() => _ytOk = true); _loadDash(rt); }
+  }
 
-  Future<String> _pat() async {
+  Map<String, String> _hdr(String p) => {'Authorization': 'Bearer $p', 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'};
+  Future<void> _putSecret(String p, String k, String v) async {
+    final pk = jsonDecode((await http.get(Uri.parse('https://api.github.com/repos/$_repo/actions/secrets/public-key'), headers: _hdr(p))).body);
+    final enc = base64Encode(SealedBox(PublicKey(base64Decode(pk['key']))).encrypt(Uint8List.fromList(utf8.encode(v))));
+    final r = await http.put(Uri.parse('https://api.github.com/repos/$_repo/actions/secrets/$k'),
+      headers: {..._hdr(p), 'Content-Type': 'application/json'}, body: jsonEncode({'encrypted_value': enc, 'key_id': pk['key_id']}));
+    if (r.statusCode != 201 && r.statusCode != 204) throw Exception(r.body);
+    _set.add(k);
+  }
+
+  Future<void> _loadDash(String rt) async {
+    try { final v = await fetchYtVideos(rt); if (mounted) setState(() => _videos = v); }
+    catch (e) { if (mounted) setState(() => _status = '$e'); }
+  }
+
+  Future<void> _sync() async {
     final p = _patCtrl.text.trim();
-    if (p.isEmpty) throw Exception('Pehle GitHub PAT daalo');
+    if (p.isEmpty) return;
     await _store.write(key: 'gh_pat', value: p);
-    return p;
+    final r = await http.get(Uri.parse('https://api.github.com/repos/$_repo/actions/secrets'), headers: _hdr(p));
+    if (r.statusCode == 200 && mounted) {
+      setState(() => _set = (jsonDecode(r.body)['secrets'] as List).map((e) => e['name'] as String).toSet());
+    }
   }
 
-  Future<void> _run(String msg, Future<void> Function(String pat) fn) async {
-    setState(() { _busy = true; _status = msg; });
-    try { await fn(await _pat()); } catch (e) { setState(() => _status = '$e'); }
+  Future<void> _connectYt() async {
+    setState(() { _busy = true; _status = 'Google login khul raha hai...'; });
+    try {
+      final rt = await connectYouTubeRefreshToken();
+      await _store.write(key: 'yt_rt', value: rt);
+      setState(() => _ytOk = true);
+      final p = _patCtrl.text.trim();
+      if (p.isNotEmpty) {
+        await _store.write(key: 'gh_pat', value: p);
+        await _putSecret(p, 'YT_CLIENT_ID', ytClientId);
+        await _putSecret(p, 'YT_CLIENT_SECRET', ytClientSecret);
+        await _putSecret(p, 'YT_REFRESH_TOKEN', rt);
+      }
+      await _loadDash(rt);
+      setState(() => _status = p.isEmpty ? 'YT connected (auto-upload ke liye PAT daalo)' : 'YT connected');
+    } catch (e) { setState(() => _status = '$e'); }
+    finally { if (mounted) setState(() => _busy = false); }
+  }
+  Future<void> _setDaily(bool v) async {
+    setState(() => _enabled = v);
+    final p = _patCtrl.text.trim();
+    if (p.isEmpty) return;
+    final u = Uri.parse('https://api.github.com/repos/$_repo/contents/automation/config.json');
+    final g = await http.get(u, headers: _hdr(p));
+    final sha = g.statusCode == 200 ? jsonDecode(g.body)['sha'] : null;
+    final cfg = jsonEncode({'enabled': v, 'niche': 'auto trending Hindi facts and psychology', 'language': 'Devanagari Hindi', 'target_seconds': 38, 'bgm_volume': 0.14});
+    await http.put(u, headers: {..._hdr(p), 'Content-Type': 'application/json'},
+      body: jsonEncode({'message': 'chore: toggle daily', 'content': base64Encode(utf8.encode('$cfg\n')), if (sha != null) 'sha': sha}));
+  }
+
+  Future<void> _saveKey(String k) async {
+    final p = _patCtrl.text.trim(), v = _ctrls[k]!.text.trim();
+    if (p.isEmpty || v.isEmpty) { setState(() => _status = 'PAT aur key dono daalo'); return; }
+    setState(() => _busy = true);
+    try {
+      await _store.write(key: 'gh_pat', value: p);
+      await _putSecret(p, k, v);
+      final rt = await _store.read(key: 'yt_rt');
+      if (rt != null) {
+        await _putSecret(p, 'YT_CLIENT_ID', ytClientId);
+        await _putSecret(p, 'YT_CLIENT_SECRET', ytClientSecret);
+        await _putSecret(p, 'YT_REFRESH_TOKEN', rt);
+      }
+      _ctrls[k]!.clear();
+      setState(() => _status = '$k saved');
+    } catch (e) { setState(() => _status = '$e'); }
     finally { if (mounted) setState(() => _busy = false); }
   }
 
-  Future<void> _putSecret(String pat, String k, String v) async {
-    final pk = jsonDecode((await http.get(Uri.parse('https://api.github.com/repos/$_repo/actions/secrets/public-key'), headers: _hdr(pat))).body);
-    final enc = base64Encode(SealedBox(PublicKey(base64Decode(pk['key']))).encrypt(Uint8List.fromList(utf8.encode(v))));
-    final r = await http.put(Uri.parse('https://api.github.com/repos/$_repo/actions/secrets/$k'),
-      headers: {..._hdr(pat), 'Content-Type': 'application/json'},
-      body: jsonEncode({'encrypted_value': enc, 'key_id': pk['key_id']}));
-    if (r.statusCode != 201 && r.statusCode != 204) throw Exception(r.body);
-    _setSecrets.add(k);
+  Future<void> _delKey(String k) async {
+    final p = _patCtrl.text.trim();
+    if (p.isEmpty) return;
+    await http.delete(Uri.parse('https://api.github.com/repos/$_repo/actions/secrets/$k'), headers: _hdr(p));
+    setState(() { _set.remove(k); _status = '$k disconnected'; });
   }
-  Future<void> _refreshSecrets() => _run('Sync...', (pat) async {
-    final r = await http.get(Uri.parse('https://api.github.com/repos/$_repo/actions/secrets'), headers: _hdr(pat));
-    if (r.statusCode != 200) throw Exception(r.body);
-    _setSecrets = (jsonDecode(r.body)['secrets'] as List).map((e) => e['name'] as String).toSet();
-    _status = 'Synced';
-  });
-
-  Future<void> _saveSecret(String k) => _run('Saving $k...', (pat) async {
-    final v = _ctrls[k]!.text.trim();
-    if (v.isEmpty) return;
-    await _putSecret(pat, k, v);
-    _ctrls[k]!.clear();
-    _status = '$k connected';
-  });
-
-  Future<void> _deleteSecret(String k) => _run('Removing $k...', (pat) async {
-    final r = await http.delete(Uri.parse('https://api.github.com/repos/$_repo/actions/secrets/$k'), headers: _hdr(pat));
-    if (r.statusCode != 204 && r.statusCode != 404) throw Exception(r.body);
-    _setSecrets.remove(k);
-    _status = '$k disconnected';
-  });
-
-  Future<void> _connectYt() => _run('Google login...', (pat) async {
-    final cid = _ctrls['YT_CLIENT_ID']!.text.trim();
-    final sec = _ctrls['YT_CLIENT_SECRET']!.text.trim();
-    if (cid.isEmpty || sec.isEmpty) throw Exception('YT_CLIENT_ID aur YT_CLIENT_SECRET box me daalo');
-    await _putSecret(pat, 'YT_CLIENT_ID', cid);
-    await _putSecret(pat, 'YT_CLIENT_SECRET', sec);
-    final rt = await connectYouTubeRefreshToken(cid, sec);
-    await _putSecret(pat, 'YT_REFRESH_TOKEN', rt);
-    _status = 'YouTube connected';
-  });
-
-  Future<void> _saveConfig() => _run('Saving config...', (pat) async {
-    final u = Uri.parse('https://api.github.com/repos/$_repo/contents/automation/config.json');
-    final g = await http.get(u, headers: _hdr(pat));
-    final sha = g.statusCode == 200 ? jsonDecode(g.body)['sha'] : null;
-    final cfg = jsonEncode({'enabled': _enabled, 'niche': _nicheCtrl.text.trim(), 'language': 'hi', 'target_seconds': 38, 'bgm_volume': 0.14});
-    final r = await http.put(u, headers: {..._hdr(pat), 'Content-Type': 'application/json'},
-      body: jsonEncode({'message': 'chore: config', 'content': base64Encode(utf8.encode('$cfg\n')), if (sha != null) 'sha': sha}));
-    if (r.statusCode != 200 && r.statusCode != 201) throw Exception(r.body);
-    _status = 'Config saved';
-  });
-
-  Future<void> _runNow() => _run('Starting...', (pat) async {
-    final r = await http.post(Uri.parse('https://api.github.com/repos/$_repo/actions/workflows/auto_short.yml/dispatches'),
-      headers: {..._hdr(pat), 'Content-Type': 'application/json'}, body: jsonEncode({'ref': 'main'}));
-    if (r.statusCode != 204) throw Exception(r.body);
-    _status = 'Workflow started';
-  });
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('YT Auto Short'), actions: [IconButton(onPressed: _busy ? null : _refreshSecrets, icon: const Icon(Icons.refresh))]),
+    appBar: AppBar(title: const Text('INZAA Auto YT'), actions: [IconButton(onPressed: _sync, icon: const Icon(Icons.refresh))]),
     body: ListView(padding: const EdgeInsets.all(16), children: [
       if (_status.isNotEmpty) Text(_status),
-      TextField(controller: _patCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'GitHub PAT')),
-      SwitchListTile(title: const Text('Daily 1 Short'), value: _enabled, onChanged: (v) => setState(() => _enabled = v)),
-      TextField(controller: _nicheCtrl, decoration: const InputDecoration(labelText: 'Niche')),
-      Row(children: [
-        Expanded(child: ElevatedButton(onPressed: _busy ? null : _saveConfig, child: const Text('Save Config'))),
-        const SizedBox(width: 8),
-        Expanded(child: OutlinedButton(onPressed: _busy ? null : _runNow, child: const Text('Run Now'))),
-      ]),
-      const SizedBox(height: 12),
-      ElevatedButton(onPressed: _busy ? null : _connectYt, child: Text('Connect with YouTube (${_setSecrets.contains("YT_REFRESH_TOKEN") ? "Connected" : "Not set"})')),
-      if (_setSecrets.contains('YT_REFRESH_TOKEN')) TextButton(onPressed: _busy ? null : () => _deleteSecret('YT_REFRESH_TOKEN'), child: const Text('Disconnect YouTube')),
-      const SizedBox(height: 12),
-      for (final k in _secretKeys) Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('$k — ${_setSecrets.contains(k) ? "Connected" : "Not set"}'),
-        Row(children: [
-          Expanded(child: TextField(controller: _ctrls[k], obscureText: true, decoration: const InputDecoration(hintText: 'Key paste karo'))),
-          ElevatedButton(onPressed: _busy ? null : () => _saveSecret(k), child: const Text('Save')),
-          if (_setSecrets.contains(k)) TextButton(onPressed: _busy ? null : () => _deleteSecret(k), child: const Text('Disconnect')),
-        ]),
+      ElevatedButton(onPressed: _busy ? null : _connectYt, child: Text(_ytOk ? 'YouTube Connected (Reconnect)' : 'Connect with YouTube')),
+      SwitchListTile(title: const Text('Roz 1 Hindi Short Auto'), value: _enabled, onChanged: _setDaily),
+      const Text('Dashboard', style: TextStyle(fontWeight: FontWeight.bold)),
+      if (_videos.isEmpty) const Text('Connect ke baad videos aur views yahan dikhenge'),
+      for (final v in _videos) ListTile(dense: true, title: Text('${v['title']}', maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: Text('${v['views']} views · ${v['likes']} likes · ${v['comments']} comments')),
+      TextField(controller: _patCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'GitHub PAT (background runner)')),
+      for (final k in _keys) Row(children: [
+        Expanded(child: TextField(controller: _ctrls[k], obscureText: true, decoration: InputDecoration(labelText: '$k (${_set.contains(k) ? "OK" : "Missing"})'))),
+        ElevatedButton(onPressed: _busy ? null : () => _saveKey(k), child: const Text('Save')),
+        if (_set.contains(k)) TextButton(onPressed: () => _delKey(k), child: const Text('X')),
       ]),
     ]),
   );
