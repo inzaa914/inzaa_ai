@@ -194,7 +194,7 @@ def main():
     HIST_PATH.write_text(json.dumps(HIST, indent=2) + "\n")
     print("Uploaded video ID:", vid)
 
-if __name__ == "__main__":
+# if __name__ == "__main__":
     main()
 
 from notify import alert as _alert
@@ -211,8 +211,8 @@ def _guarded():
         _alert(step, s)
         raise
 
-if __name__ == "__main__":
-    _guarded()
+# if __name__ == "__main__":
+# _guarded()
 
 import time as _t
 def _gen_retry(bad_note=""):
