@@ -1,0 +1,33 @@
+name: Auto Short
+on:
+  schedule:
+    - cron: '30 13 * * *' # 7:00 PM IST
+  workflow_dispatch:
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install google-api-python-client google-auth edge-tts pillow requests
+      - env:
+          PIXABAY_KEY: ${{ secrets.PIXABAY_KEY }}
+          INZAA_COVERR_KEY: ${{ secrets.INZAA_COVERR_KEY }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          CARTESIA_API_KEY: ${{ secrets.CARTESIA_API_KEY }}
+          CARTESIA_KABIR_VOICE_ID: ${{ secrets.CARTESIA_KABIR_VOICE_ID }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python automation/run_pipeline.py
+      - run: |
+          git config user.name "inzaa-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add automation/history.json
+          git diff --cached --quiet || (git commit -m "chore: log uploaded short" && git push)
