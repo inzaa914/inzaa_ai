@@ -24,7 +24,50 @@ def _photo_clip(raw, dur, out_mp4):
         "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p",
         str(out_mp4),
     ], check=True)
-def _wiki_page_img(q, used):
+def _pixabay_vid(q, used, dur, out_mp4):
+    pk = os.getenv("PIXABAY_KEY", "").strip()
+    if not pk:
+        return None
+    for ec in ("true", "false"):
+        try:
+            r = requests.get("https://pixabay.com/api/videos/", headers=UA, params={
+                "key": pk, "q": q, "order": "popular", "editors_choice": ec, "per_page": 15,
+            }, timeout=20)
+            for h in (r.json().get("hits", []) if r.status_code == 200 else []):
+                cid = f"pxv:{h.get('id')}"
+                if cid in used:
+                    continue
+                vs = h.get("videos") or {}
+                v = vs.get("large") or vs.get("medium") or {}
+                u, w, ht = v.get("url"), v.get("width", 0), v.get("height", 0)
+                if u and w >= 1280 and w > ht:
+                    raw = Path(out_mp4).with_suffix(".raw.mp4")
+                    raw.write_bytes(requests.get(u, timeout=45).content)
+                    _fit_clip(raw, dur, out_mp4)
+                    return cid
+        except Exception:
+            pass
+    return None
+
+def _pixabay_img(q, used):
+    pk = os.getenv("PIXABAY_KEY", "").strip()
+    if not pk:
+        return None, None
+    for ec in ("true", "false"):
+        try:
+            r = requests.get("https://pixabay.com/api/", headers=UA, params={
+                "key": pk, "q": q, "image_type": "photo", "orientation": "horizontal",
+                "order": "popular", "editors_choice": ec, "per_page": 15,
+            }, timeout=20)
+            for h in (r.json().get("hits", []) if r.status_code == 200 else []):
+                cid = f"pxi:{h.get('id')}"
+                u = h.get("largeImageURL")
+                if cid not in used and u and h.get("imageWidth", 0) >= 1280:
+                    return cid, u
+        except Exception:
+            pass
+    return None, None
+def _wiki_page_img(q, used, min_w=1100):
     r = requests.get("https://en.wikipedia.org/w/api.php", headers=UA, params={
         "action": "query", "generator": "search", "gsrsearch": q, "gsrlimit": 5,
         "prop": "pageimages", "piprop": "original|thumbnail", "pithumbsize": 1920, "format": "json",
@@ -34,11 +77,11 @@ def _wiki_page_img(q, used):
         cid = f"wp:{p.get('pageid')}"
         im = p.get("original") or p.get("thumbnail") or {}
         u, w, h = im.get("source"), im.get("width", 0), im.get("height", 0)
-        if cid not in used and u and w >= 1100 and w >= h * 0.85 and not u.lower().endswith(".svg"):
+        if cid not in used and u and w >= min_w and w >= h * 0.7 and not u.lower().endswith(".svg"):
             return cid, u
     return None, None
 
-def _commons_img(q, used):
+def _commons_img(q, used, min_w=1100):
     r = requests.get("https://commons.wikimedia.org/w/api.php", headers=UA, params={
         "action": "query", "generator": "search", "gsrnamespace": 6,
         "gsrsearch": f"{q} filetype:bitmap", "gsrlimit": 20,
@@ -52,7 +95,7 @@ def _commons_img(q, used):
         w, h = ii.get("width", 0), ii.get("height", 0)
         u = ii.get("thumburl") or ii.get("url")
         cid = f"wmw:{p.get('pageid')}"
-        if cid not in used and u and w >= 1100 and w >= h * 0.9 and "jpeg" in ii.get("mime", ""):
+        if cid not in used and u and w >= min_w and w >= h * 0.9 and "jpeg" in ii.get("mime", ""):
             return cid, u
     return None, None
 def _coverr_vid(q, used, dur, out_mp4):
@@ -74,13 +117,18 @@ def _coverr_vid(q, used, dur, out_mp4):
     return None
 
 def fetch_wide(q, used, dur, out_mp4, entity="", subject=""):
-    for term in [x for x in (entity, subject) if x]:
-        cid, u = _wiki_page_img(term, used)
+    if entity:
+        cid, u = _wiki_page_img(entity, used)
         if u:
             _photo_clip(requests.get(u, headers=UA, timeout=30).content, dur, out_mp4)
             return cid
-    cid = _coverr_vid(q, used, dur, out_mp4)
-    if cid:
+    for fn in (_pixabay_vid, _coverr_vid):
+        cid = fn(q, used, dur, out_mp4)
+        if cid:
+            return cid
+    cid, u = _pixabay_img(q, used)
+    if u:
+        _photo_clip(requests.get(u, headers=UA, timeout=30).content, dur, out_mp4)
         return cid
     for term in [x for x in (entity, q, subject, "India city") if x]:
         cid, u = _commons_img(term, used)

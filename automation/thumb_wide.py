@@ -20,7 +20,7 @@ def make_wide_thumb(clip_path, text, out_jpg, subject=""):
     im = None
     for fn in (_wiki_page_img, _commons_img):
         if subject and im is None:
-            _, u = fn(subject, set())
+            _, u = fn(subject, set(), 700)
             if u:
                 im = Image.open(io.BytesIO(requests.get(u, headers=UA, timeout=25).content)).convert("RGB")
     if im is None:

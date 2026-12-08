@@ -24,7 +24,9 @@ jobs:
       - env:
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           COVERR_KEY: ${{ secrets.COVERR_KEY }}
+          PIXABAY_KEY: ${{ secrets.PIXABAY_KEY }}
           INZAA_COVERR_KEY: ${{ secrets.INZAA_COVERR_KEY }}
+          PIXABAY_KEY: ${{ secrets.PIXABAY_KEY }}
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
