@@ -19,15 +19,18 @@ def _plan(used_topics):
         f"Avoid topics: {used_topics[-25:]}"
     )
     k = os.environ["LLM_API_KEY"]
-    for m in ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite") * 2:
-        r = requests.post(
+    for m in ("gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.1-flash-lite") * 2:
+      try:
+          r = requests.post(
             f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent?key={k}",
             json={"contents": [{"parts": [{"text": p}]}], "generationConfig": {"responseMimeType": "application/json"}},
-            timeout=60,
+            timeout=90,
         )
-        if r.status_code == 200:
-            t = r.json()["candidates"][0]["content"]["parts"][0]["text"]
-            return json.loads(re.sub(r"^```json|```$", "", t.strip(), flags=re.M))
+          if r.status_code == 200:
+              t = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+              return json.loads(re.sub(r"^```json|```$", "", t.strip(), flags=re.M))
+      except Exception:
+        pass
     raise RuntimeError("Gemini failed")
 def _rohan(txt, wav):
     raw = wav.with_suffix(".raw.wav")
