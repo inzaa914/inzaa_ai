@@ -19,7 +19,7 @@ def _plan(used_topics):
         f"Avoid topics: {used_topics[-25:]}"
     )
     k = os.environ["LLM_API_KEY"]
-    for m in ("gemini-3.6-flash", "gemini-3.5-flash-lite"):
+    for m in ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite") * 2:
         r = requests.post(
             f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent?key={k}",
             json={"contents": [{"parts": [{"text": p}]}], "generationConfig": {"responseMimeType": "application/json"}},
