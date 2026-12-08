@@ -25,7 +25,7 @@ jobs:
           sed -i 's/minSdk = flutter\.minSdkVersion/minSdk = 24/' android/app/build.gradle.kts
       - run: flutter pub get
       - run: flutter test
-      - run: curl -fsSL -o assets/fonts/NotoSansDevanagari-Regular.ttf https://raw.githubusercontent.com/notofonts/noto-fonts/main/hinted/ttf/NotoSansDevanagari/NotoSansDevanagari-Regular.ttf; curl -fsSL -o assets/fonts/NotoSansDevanagari-Bold.ttf https://raw.githubusercontent.com/notofonts/noto-fonts/main/hinted/ttf/NotoSansDevanagari/NotoSansDevanagari-Bold.ttf; flutter build apk --release --target-platform android-arm64 --no-shrink --dart-define=INZAA_PIXABAY_KEY=${{ secrets.PIXABAY_KEY }} --dart-define=INZAA_COVERR_KEY=${{ secrets.COVERR_KEY }}
+      - run: curl -fsSL -o assets/fonts/NotoSansDevanagari-Regular.ttf https://raw.githubusercontent.com/notofonts/noto-fonts/main/hinted/ttf/NotoSansDevanagari/NotoSansDevanagari-Regular.ttf; curl -fsSL -o assets/fonts/NotoSansDevanagari-Bold.ttf https://raw.githubusercontent.com/notofonts/noto-fonts/main/hinted/ttf/NotoSansDevanagari/NotoSansDevanagari-Bold.ttf; flutter build apk --release --target-platform android-arm64 --no-shrink --dart-define=INZAA_PIXABAY_KEY=${{ secrets.PIXABAY_KEY }} --dart-define=INZAA_COVERR_KEY=${{ secrets.COVERR_KEY }} --dart-define=YT_CLIENT_ID=${{ secrets.YT_CLIENT_ID }} --dart-define=YT_CLIENT_SECRET=${{ secrets.YT_CLIENT_SECRET }}
       - uses: actions/upload-artifact@v4
         with:
           name: inzaa-ai-debug-apk
