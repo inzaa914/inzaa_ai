@@ -1,9 +1,8 @@
-import os, json, wave, random, asyncio, urllib.parse, subprocess, requests
+import os, json, base64, wave, random, asyncio, urllib.parse, subprocess, requests
 import numpy as np
 from PIL import Image, ImageDraw
 
 LANG = "hi"
-GENDER = os.getenv("VOICE_GENDER", "female").lower()
 FORMAT = os.getenv("FORMAT_MODE", "short").lower()
 PIXABAY_KEY = os.getenv("PIXABAY_KEY", "").strip()
 LLM_KEY = os.getenv("LLM_API_KEY", "").strip()
@@ -16,9 +15,9 @@ W, H = (1080, 1920) if FORMAT == "short" else (1920, 1080)
 FPS = 24
 
 THEMES = [
-    "जंगल की रेलगाड़ी और प्यारे जानवर", "अंतरिक्ष में रॉकेट और नाचते तारे",
-    "बारिश में कागज़ की नाव और मेंढक", "इंद्रधनुष के रंग और उड़ती तितलियाँ",
-    "बाग में गिटार बजाता लड़का और पिल्ला", "चंदा मामा की सैर और जुगनू",
+    "बाग में गिटार बजाता लड़का और नाचते दोस्त", "जंगल की रेलगाड़ी और प्यारे जानवर",
+    "अंतरिक्ष में रॉकेट और नाचते तारे", "बारिश में कागज़ की नाव और मेंढक",
+    "इंद्रधनुष के रंग और उड़ती तितलियाँ", "चंदा मामा की सैर और जुगनू",
     "जादुई बगीचे में गाते पक्षी", "पहाड़ों के ऊपर उड़ता गुब्बारा",
 ]
 
@@ -27,10 +26,10 @@ FALLBACK = {
     "lines": [
         ("धूप खिली है नीला अंबर, गाओ मिलकर प्यारा गाना,", "happy boy playing guitar in sunny green garden with cute puppy and elephant"),
         ("पेड़ की छांव में नाचे हाथी, खरगोश बजाए ताल सुहाना!", "cute baby elephant and white bunny clapping in sunny park"),
-        ("तितली रानी उड़ती आई, फूलों पर मुस्कान सजाई,", "colorful butterflies and smiling kids with flowers in garden"),
+        ("तितली रानी उड़ती आई, फूलों पर मुस्कान सजाई,", "colorful butterflies and smiling children with flowers in garden"),
         ("प्यारा पिल्ला दुम हिलाए, सुनकर धुन सब झूमते जाएं!", "cute puppy wagging tail next to smiling children"),
         ("नीले अंबर तले सब खेलें, खुशियों के रंग संग में ले लें,", "children raising hands joyfully in green park under blue sky"),
-        ("हर दिन लाए नई कहानी, जीवन की ये रीत सुहानी!", "group of cute cartoon kids and animals singing together"),
+        ("हर दिन लाए नई कहानी, जीवन की ये रीत सुहानी!", "group of cute cartoon children and animals singing together"),
     ],
 }
 
@@ -75,38 +74,7 @@ def get_rhyme_plan():
         lines = lines + lines[:4] + lines[-2:]
     return {"title": FALLBACK["title"], "lines": lines}
 
-def try_acestep(lyrics, dur):
-    from gradio_client import Client
-    style = f"cheerful upbeat Hindi acoustic pop song, clear adult {GENDER} vocal singing, ukulele, guitar, glockenspiel, 120 bpm"
-    for space in ("ACE-Step/ACE-Step", "ACE-Step/Ace-Step-v1.5"):
-        try:
-            client = Client(space)
-            if space == "ACE-Step/ACE-Step":
-                res = client.predict(
-                    format="wav", audio_duration=float(dur), prompt=style, lyrics=lyrics,
-                    infer_step=35, guidance_scale=15, scheduler_type="euler", cfg_type="apg",
-                    omega_scale=10, manual_seeds=None, guidance_interval=0.5,
-                    guidance_interval_decay=0.0, min_guidance_scale=3,
-                    use_erg_tag=True, use_erg_lyric=True, use_erg_diffusion=True,
-                    oss_steps=None, guidance_scale_text=0.0, guidance_scale_lyric=0.0,
-                    api_name="/__call__"
-                )
-            else:
-                res = client.predict(audio_duration=float(dur), prompt=style, lyrics=lyrics, api_name="/text2music")
-            f = res[0] if isinstance(res, (list, tuple)) else res
-            if isinstance(f, dict):
-                f = f.get("value") or f.get("path")
-            if f and os.path.exists(str(f)):
-                out = os.path.join(WORK_DIR, "song.wav")
-                subprocess.run(["ffmpeg", "-y", "-i", str(f), out], check=True)
-                print("ACE-Step Singing OK via", space)
-                return out
-        except Exception as e:
-            print(f"ACE-Step ({space}) err:", e)
-    return None
-
 def synth_melody(path, dur):
-    # 1. Try 100% CC0 Non-Copyright Happy Ukulele/Acoustic BGM from FreePD
     cc0_tracks = [
         "https://freepd.com/music/Happy%20Whistling%20Ukulele.mp3",
         "https://freepd.com/music/Carefree%20Melody.mp3",
@@ -124,7 +92,6 @@ def synth_melody(path, dur):
         except Exception:
             pass
 
-    # 2. Compulsory rich multi-layer upbeat kids band (melody + bass + claps)
     sr, n = 44100, int(44100 * dur)
     audio = np.zeros(n, dtype=np.float64)
     scale = [72, 74, 76, 79, 81, 79, 76, 74]
@@ -157,15 +124,44 @@ def synth_melody(path, dur):
         wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(sr)
         wf.writeframes((np.clip(audio, -0.9, 0.9) * 32767).astype(np.int16).tobytes())
 
+def build_zephyr_voice(lines, out_wav):
+    if not LLM_KEY:
+        return None
+    try:
+        script_txt = "Cheerfully and rhythmically perform this Hindi song with lively expression: " + " ... ".join([x[0] for x in lines])
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key={LLM_KEY}"
+        payload = {
+            "contents": [{"parts": [{"text": script_txt}]}],
+            "generationConfig": {
+                "responseModalities": ["AUDIO"],
+                "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Zephyr"}}}
+            }
+        }
+        r = requests.post(url, json=payload, timeout=60).json()
+        b64 = r["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
+        pcm = base64.b64decode(b64)
+        v_wav = os.path.join(WORK_DIR, "zephyr.wav")
+        with wave.open(v_wav, "w") as wf:
+            wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(24000)
+            wf.writeframes(pcm)
+        dur = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", v_wav]).decode())
+        mel = os.path.join(WORK_DIR, "mel_z.wav")
+        synth_melody(mel, dur + 1.5)
+        subprocess.run(["ffmpeg", "-y", "-i", v_wav, "-i", mel, "-filter_complex", "[0:a]volume=1.20[v];[1:a]volume=0.35[m];[v][m]amix=inputs=2:duration=longest", out_wav], check=True)
+        print("Zephyr Voice 1 OK, dur:", dur)
+        return dur + 1.0
+    except Exception as e:
+        print("Zephyr TTS fallback:", e)
+        return None
+
 async def build_tts(lines, out_wav):
     import edge_tts
-    voice = "hi-IN-SwaraNeural" if GENDER == "female" else "hi-IN-MadhurNeural"
     tts_mp3 = os.path.join(WORK_DIR, "tts.mp3")
-    await edge_tts.Communicate(" ... ".join([x[0] for x in lines]), voice=voice, pitch="+0Hz", rate="+0%").save(tts_mp3)
+    await edge_tts.Communicate(" ... ".join([x[0] for x in lines]), voice="hi-IN-SwaraNeural", pitch="+0Hz", rate="+0%").save(tts_mp3)
     dur = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", tts_mp3]).decode())
     mel = os.path.join(WORK_DIR, "mel.wav")
     synth_melody(mel, dur + 1.5)
-    subprocess.run(["ffmpeg", "-y", "-i", tts_mp3, "-i", mel, "-filter_complex", "[0:a]volume=1.15[v];[1:a]volume=0.40[m];[v][m]amix=inputs=2:duration=longest", out_wav], check=True)
+    subprocess.run(["ffmpeg", "-y", "-i", tts_mp3, "-i", mel, "-filter_complex", "[0:a]volume=1.15[v];[1:a]volume=0.35[m];[v][m]amix=inputs=2:duration=longest", out_wav], check=True)
     return dur + 1.0
 
 def draw_cartoon_scene(path, seed):
@@ -186,11 +182,11 @@ def fetch_flux_3d(prompt, out_img, pw, ph):
         fpath = res[0] if isinstance(res, (list, tuple)) else res
         if fpath and os.path.exists(str(fpath)):
             Image.open(str(fpath)).convert("RGB").save(out_img, quality=95)
+            print("FLUX 3D Pixar image OK")
             return True
     except Exception as e:
         print("FLUX.1-schnell err:", e)
     return False
-
 
 def try_image_to_video(img_path, out_vid, dur):
     if FORMAT != "short":
@@ -201,7 +197,7 @@ def try_image_to_video(img_path, out_vid, dur):
             client = Client(space)
             res = client.predict(
                 image=handle_file(img_path),
-                prompt="cute 3D Pixar children smiling, clapping, swaying happily, gentle lively cartoon animation",
+                prompt="cute 3D Pixar children smiling, clapping, playing guitar, swaying happily, lively cartoon animation",
                 api_name="/predict"
             )
             v = res[0] if isinstance(res, (list, tuple)) else res
@@ -235,6 +231,7 @@ def fetch_clip(query, i, dur):
             if r.status_code == 200 and "image" in r.headers.get("content-type", "") and len(r.content) > 15000:
                 open(img, "wb").write(r.content)
                 got_img = True
+                print("Pollinations 3D image OK")
         except Exception as e:
             print("Pollinations err:", e)
     if not got_img:
@@ -242,6 +239,7 @@ def fetch_clip(query, i, dur):
 
     if try_image_to_video(img, out, dur):
         return out
+
     fr = max(24, int(dur * FPS))
     if i % 3 == 0:
         zp = f"zoompan=z='min(zoom+0.0018,1.18)':d={fr}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={W}x{H}:fps={FPS}"
