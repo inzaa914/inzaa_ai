@@ -2,7 +2,7 @@ name: Auto Long
 on:
   workflow_dispatch:
   schedule:
-    - cron: '45 14 * * *'
+    - cron: '47 14 * * *'
 permissions:
   contents: write
 jobs:
