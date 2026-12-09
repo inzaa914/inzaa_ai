@@ -378,6 +378,55 @@ def write_ass(lines, dur, path):
     ev = [f"Dialogue: 0,{fmt(i*step)},{fmt((i+1)*step)},Main,,0,0,0,,{l[0]}" for i, l in enumerate(lines)]
     open(path, "w", encoding="utf-8").write(hdr + "\n".join(ev))
 
+
+def enhance_viral_thumb(thumb_path, title):
+    if FORMAT == "short" or not os.path.exists(thumb_path):
+        return
+    try:
+        from PIL import Image, ImageDraw, ImageFont, ImageEnhance
+        im = Image.open(thumb_path).convert("RGB").resize((1280, 720))
+        im = ImageEnhance.Color(im).enhance(1.28)
+        im = ImageEnhance.Contrast(im).enhance(1.14)
+        im = ImageEnhance.Sharpness(im).enhance(1.25)
+
+        ov = Image.new("RGBA", (1280, 720), (0, 0, 0, 0))
+        od = ImageDraw.Draw(ov)
+        for y in range(420, 720):
+            a = int(175 * ((y - 420) / 300) ** 1.3)
+            od.line([(0, y), (1280, y)], fill=(0, 0, 0, a))
+        im = Image.alpha_composite(im.convert("RGBA"), ov).convert("RGB")
+        draw = ImageDraw.Draw(im)
+
+        words = [w.strip(".,!?:-") for w in title.split() if w.strip(".,!?:-")]
+        hook = " ".join(words[:4]).upper() if words else "FUNNY 3D STORY!"
+        parts = hook.split()
+        mid = max(1, len(parts) // 2)
+        line1 = " ".join(parts[:mid])
+        line2 = " ".join(parts[mid:])
+
+        font = None
+        for fp in (
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+            "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+        ):
+            if os.path.exists(fp):
+                font = ImageFont.truetype(fp, 86)
+                break
+        if font is None:
+            font = ImageFont.load_default()
+
+        if line2:
+            draw.text((640, 520), line1, font=font, fill="#FFD600", stroke_width=9, stroke_fill="#000000", anchor="mm")
+            draw.text((640, 625), line2, font=font, fill="#FFFFFF", stroke_width=9, stroke_fill="#000000", anchor="mm")
+        else:
+            draw.text((640, 585), line1, font=font, fill="#FFD600", stroke_width=9, stroke_fill="#000000", anchor="mm")
+
+        draw.rectangle([4, 4, 1275, 715], outline="#FFD600", width=8)
+        im.save(thumb_path, quality=95)
+        print("Attractive viral thumbnail OK:", hook)
+    except Exception as e:
+        print("Thumbnail enhance skipped:", e)
+
 def main():
     plan = get_rhyme_plan()
     save_history(plan["title"])
@@ -395,7 +444,7 @@ def main():
     ass = os.path.join(WORK_DIR, "lyr.ass")
     write_ass(lines, dur, ass)
     subprocess.run(["ffmpeg", "-y", "-i", raw, "-i", wav, "-vf", f"ass={ass}", "-map", "0:v:0", "-map", "1:a:0", "-c:v", "libx264", "-preset", "fast", "-crf", "17", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest", OUT_VIDEO], check=True)
-    subprocess.run(["ffmpeg", "-y", "-ss", "2", "-i", OUT_VIDEO, "-vframes", "1", "-vf", "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,eq=contrast=1.08:saturation=1.18", "-q:v", "2", OUT_THUMB], check=True)
+    subprocess.run(["ffmpeg", "-y", "-ss", "2", "-i", raw, "-vframes", "1", "-vf", "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,eq=contrast=1.08:saturation=1.18", "-q:v", "2", OUT_THUMB], check=True)
     desc = f"✨🎬 {plan['title']} 🎧🎵\n\n🌟 Lyrics:\n{ltxt}\n\n🌈 3D Animated English Music & Storytelling 🚀🔥\n#3DAnimation #AnimatedStory #PixarStyle #MusicVideo #Shorts"
     json.dump({"title": f"{plan['title']} {'#shorts' if FORMAT=='short' else ''}".strip()[:100], "description": desc, "tags": ["3d animation", "english song", "music video", "animated story"], "is_short": FORMAT == "short"}, open(OUT_META, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
