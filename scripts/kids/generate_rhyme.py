@@ -189,14 +189,42 @@ def fetch_flux_3d(prompt, out_img, pw, ph):
         print("FLUX.1-schnell err:", e)
     return False
 
+
+def try_image_to_video(img_path, out_vid, dur):
+    if FORMAT != "short":
+        return False
+    from gradio_client import Client, handle_file
+    for space in ("multimodalart/wan2-1-fast", "Lightricks/ltx-video-distilled"):
+        try:
+            client = Client(space)
+            res = client.predict(
+                image=handle_file(img_path),
+                prompt="cute 3D Pixar children smiling, clapping, swaying happily, gentle lively cartoon animation",
+                api_name="/predict"
+            )
+            v = res[0] if isinstance(res, (list, tuple)) else res
+            if isinstance(v, dict):
+                v = v.get("video") or v.get("value") or v.get("path")
+            if v and os.path.exists(str(v)):
+                subprocess.run([
+                    "ffmpeg", "-y", "-stream_loop", "-1", "-i", str(v), "-t", f"{dur:.2f}",
+                    "-vf", f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps={FPS}",
+                    "-an", "-c:v", "libx264", "-preset", "fast", "-pix_fmt", "yuv420p", out_vid
+                ], check=True)
+                print("Animated I2V OK via", space)
+                return True
+        except Exception as e:
+            print(f"I2V ({space}) fallback:", e)
+    return False
+
 def fetch_clip(query, i, dur):
     out = os.path.join(WORK_DIR, f"c_{i}.mp4")
     img = os.path.join(WORK_DIR, f"im_{i}.jpg")
     pw, ph = (768, 1344) if FORMAT == "short" else (1344, 768)
     style_prompt = (
-        f"Ultra vibrant 3D Pixar Disney cartoon animation style, cute big-eyed smiling children "
-        f"and adorable animals in a bright sunny green garden with flowers, {query}, "
-        f"glossy 3D render, saturated cheerful colors, sharp focus, no text"
+        f"Exact 3D Pixar Cocomelon style render, ultra bright sunny green garden with colorful flowers and wooden cottage, "
+        f"cute big-eyed smiling children playing, clapping, singing with guitar, and adorable baby elephant, white bunny, and puppy, "
+        f"{query}, glossy 3D animation look, vibrant saturated colors, sharp focus, no text"
     )
     got_img = fetch_flux_3d(style_prompt, img, pw, ph)
     if not got_img:
@@ -210,6 +238,8 @@ def fetch_clip(query, i, dur):
     if not got_img:
         draw_cartoon_scene(img, i)
 
+    if try_image_to_video(img, out, dur):
+        return out
     fr = max(24, int(dur * FPS))
     if i % 3 == 0:
         zp = f"zoompan=z='min(zoom+0.0018,1.18)':d={fr}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={W}x{H}:fps={FPS}"
