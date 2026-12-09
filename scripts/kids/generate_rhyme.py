@@ -210,6 +210,60 @@ def try_image_to_video(img_path, out_vid, dur):
             api = client.view_api(return_format="dict")
             ep_name, ep_info = None, None
             for name, info in api.get("named_endpoints", {}).items():
+                nl = name.lower()
+                if "handle" in nl or "dim" in nl or "seed" in nl:
+                    continue
+                params = info.get("parameters", [])
+                rets = info.get("returns", [])
+                pnames = [x.get("parameter_name", "").lower() for x in params]
+                has_img = any(("image" in n or "img" in n) and "video" not in n for n in pnames)
+                has_prompt = any(n == "prompt" or "prompt" in n for n in pnames)
+                has_vid_ret = any("video" in str(r).lower() for r in rets)
+                if has_img and has_prompt and has_vid_ret:
+                    ep_name, ep_info = name, info
+                    break
+            if not ep_name:
+                print(f"I2V ({space}) no matching endpoint")
+                continue
+            print("Trying I2V:", space, ep_name)
+            kwargs = {}
+            for param in ep_info.get("parameters", []):
+                pname = param.get("parameter_name", "")
+                pl = pname.lower()
+                if ("image" in pl or "img" in pl) and "video" not in pl:
+                    kwargs[pname] = handle_file(img_path)
+                elif pl == "prompt":
+                    kwargs[pname] = "cute 3D Pixar character smiling, clapping, gentle lively cartoon animation"
+                elif "height" in pl:
+                    kwargs[pname] = 896
+                elif "width" in pl:
+                    kwargs[pname] = 512
+                elif "duration" in pl:
+                    kwargs[pname] = min(3.0, max(1.5, float(dur)))
+                elif param.get("parameter_has_default"):
+                    kwargs[pname] = param.get("parameter_default")
+            res = client.predict(**kwargs, api_name=ep_name)
+            v = res[0] if isinstance(res, (list, tuple)) else res
+            if isinstance(v, dict):
+                v = v.get("video") or v.get("value") or v.get("path")
+            if v and os.path.exists(str(v)):
+                subprocess.run([
+                    "ffmpeg", "-y", "-stream_loop", "-1", "-i", str(v), "-t", f"{dur:.2f}",
+                    "-vf", f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps={FPS}",
+                    "-an", "-c:v", "libx264", "-preset", "fast", "-pix_fmt", "yuv420p", out_vid
+                ], check=True)
+                print("Animated I2V OK via", space, ep_name)
+                return True
+        except Exception as e:
+            print(f"I2V ({space}) fallback:", repr(e))
+    return False
+    from gradio_client import handle_file
+    for space in ("multimodalart/wan2-1-fast", "Lightricks/ltx-video-distilled"):
+        try:
+            client = make_hf_client(space)
+            api = client.view_api(return_format="dict")
+            ep_name, ep_info = None, None
+            for name, info in api.get("named_endpoints", {}).items():
                 pnames = [x.get("parameter_name", "").lower() for x in info.get("parameters", [])]
                 if any("image" in n for n in pnames) and any("prompt" in n for n in pnames):
                     ep_name, ep_info = name, info

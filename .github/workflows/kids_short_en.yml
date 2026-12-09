@@ -26,3 +26,11 @@ jobs:
         run: |
           python scripts/kids/generate_rhyme.py
           python scripts/kids/youtube_upload.py
+
+      - name: Save preview artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kids-short-preview
+          path: output_video.mp4
+          if-no-files-found: ignore
