@@ -1,8 +1,9 @@
-import os, json, base64, wave, random, asyncio, urllib.parse, subprocess, requests
+import os, json, wave, random, asyncio, urllib.parse, subprocess, requests
 import numpy as np
 from PIL import Image, ImageDraw
 
-LANG = os.getenv("LANG_MODE", "en").lower()
+LANG = "hi"
+GENDER = os.getenv("VOICE_GENDER", "female").lower()
 FORMAT = os.getenv("FORMAT_MODE", "short").lower()
 PIXABAY_KEY = os.getenv("PIXABAY_KEY", "").strip()
 LLM_KEY = os.getenv("LLM_API_KEY", "").strip()
@@ -15,111 +16,93 @@ W, H = (1080, 1920) if FORMAT == "short" else (1920, 1080)
 FPS = 24
 
 THEMES = [
-    "Space Rocket & Dancing Planets", "Jungle Express Train Ride", "Friendly Rainbow Dinosaur",
-    "Little Talking Robot Friend", "Paper Boat in Monsoon Rain", "Magical Ice Cream Castle",
-    "Dancing Penguins on Ice", "Flying Magic Carpet", "Picnic on the Moon",
-    "Underwater Mermaids & Octopus", "Brave Little Red Firetruck", "Busy Honeybee & Sunflowers",
-    "Superhero Puppy Adventure", "Bouncing Jungle Monkeys", "Glowing Firefly Forest",
-    "Color-Changing Chameleon", "Cloudy Sky Balloon Ride", "Happy Singing Guitar Bear",
+    "जंगल की रेलगाड़ी और प्यारे जानवर", "अंतरिक्ष में रॉकेट और नाचते तारे",
+    "बारिश में कागज़ की नाव और मेंढक", "इंद्रधनुष के रंग और उड़ती तितलियाँ",
+    "बाग में गिटार बजाता लड़का और पिल्ला", "चंदा मामा की सैर और जुगनू",
+    "जादुई बगीचे में गाते पक्षी", "पहाड़ों के ऊपर उड़ता गुब्बारा",
 ]
 
 FALLBACK = {
-    "en": [
-        {
-            "title": "Rocket Ride to Mars | 3D Musical Story",
-            "lines": [
-                ("Zoom goes the rocket up so high,", "3d cartoon rocket space"),
-                ("Waving at planets passing by!", "3d cartoon planets smiling"),
-                ("Red Mars winks and starts to spin,", "3d cartoon astronaut dancing"),
-                ("Let the cosmic dance begin!", "3d cartoon stars galaxy"),
-                ("Floating in zero gravity fun,", "3d cartoon spaceship colorful"),
-                ("Zooming back home before the sun!", "3d cartoon earth sunrise"),
-            ],
-        },
-    ],
-    "hi": [
-        {
-            "title": "जंगल की रेलगाड़ी | 3D Hindi Musical Story",
-            "lines": [
-                ("छुक-छुक करती आई रेल,", "3d cartoon train jungle"),
-                ("हाथी भालू का देखो खेल!", "3d cartoon elephant bear"),
-                ("बंदर मामा बजाएं सीटी,", "3d cartoon monkey smiling"),
-                ("हिरण नाचे मीठी-मीठी!", "3d cartoon deer forest"),
-                ("रंग-बिरंगे गुब्बारे उड़ें,", "3d cartoon balloons sky"),
-                ("सब मिलकर खुशियों से जुड़ें!", "3d cartoon animals party"),
-            ],
-        },
+    "title": "बाग में मस्ती और संगीत | 3D Hindi Musical Story",
+    "lines": [
+        ("धूप खिली है नीला अंबर, गाओ मिलकर प्यारा गाना,", "happy boy playing guitar in sunny green garden with cute puppy and elephant"),
+        ("पेड़ की छांव में नाचे हाथी, खरगोश बजाए ताल सुहाना!", "cute baby elephant and white bunny clapping in sunny park"),
+        ("तितली रानी उड़ती आई, फूलों पर मुस्कान सजाई,", "colorful butterflies and smiling kids with flowers in garden"),
+        ("प्यारा पिल्ला दुम हिलाए, सुनकर धुन सब झूमते जाएं!", "cute puppy wagging tail next to smiling children"),
+        ("नीले अंबर तले सब खेलें, खुशियों के रंग संग में ले लें,", "children raising hands joyfully in green park under blue sky"),
+        ("हर दिन लाए नई कहानी, जीवन की ये रीत सुहानी!", "group of cute cartoon kids and animals singing together"),
     ],
 }
 
 def load_history():
-    if os.path.exists(HIST_FILE):
-        try:
-            return json.load(open(HIST_FILE, "r", encoding="utf-8"))
-        except Exception:
-            pass
-    return []
+    try:
+        return json.load(open(HIST_FILE, "r", encoding="utf-8")) if os.path.exists(HIST_FILE) else []
+    except Exception:
+        return []
 
-def save_history(title):
-    hist = load_history()
-    hist.append(title)
-    json.dump(hist[-40:], open(HIST_FILE, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+def save_history(t):
+    h = load_history(); h.append(t)
+    json.dump(h[-40:], open(HIST_FILE, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
 def get_rhyme_plan():
     n = 6 if FORMAT == "short" else 14
     used = load_history()
-    avail = [t for t in THEMES if t not in used[-15:]] or THEMES
-    theme = random.choice(avail)
+    theme = random.choice([t for t in THEMES if t not in used[-10:]] or THEMES)
     if LLM_KEY:
-        ln = "Hindi (Devanagari)" if LANG == "hi" else "English"
         prompt = (
-            f"Write a brand-new, super catchy, modern rhythmic song/poem in {ln} about '{theme}' "
-            f"with exactly {n} short singable lines. Avoid generic old rhymes and avoid: {used[-15:]}. "
-            f'Return ONLY valid JSON: {{"title": "catchy title (no Kids/Nursery word)", '
-            f'"lines": [["singable line", "3-word 3D Pixar cartoon scene description in English"], ...]}}'
+            f"Write a brand-new, super catchy, rhythmic Hindi song/poem (Devanagari script) about '{theme}' "
+            f"with exactly {n} short singable lines. Do NOT include words like Kids/Nursery/Bachon. Avoid: {used[-10:]}. "
+            f'Return ONLY valid JSON: {{"title": "catchy Hindi title", '
+            f'"lines": [["Hindi Devanagari singable line", "short 3D Pixar scene description in English"], ...]}}'
         )
-        models = ("gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash")
-        for m in models:
+        for m in ("gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"):
             try:
                 r = requests.post(
                     f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent",
                     params={"key": LLM_KEY},
-                    json={"contents": [{"parts": [{"text": prompt}]}],
-                          "generationConfig": {"responseMimeType": "application/json"}},
+                    json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"responseMimeType": "application/json"}},
                     timeout=35,
                 )
                 if r.status_code == 200:
-                    txt = r.json()["candidates"][0]["content"]["parts"][0]["text"]
-                    d = json.loads(txt)
+                    d = json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
                     if len(d.get("lines", [])) >= 4:
-                        print(f"Generated fresh rhyme via {m}: {d['title']}")
+                        print(f"Hindi rhyme via {m}: {d['title']}")
                         return d
-                else:
-                    print(f"Model {m} HTTP {r.status_code}: {r.text[:160]}")
             except Exception as e:
                 print(f"Model {m} err:", e)
-
-    c = random.choice(FALLBACK[LANG])
-    lines = list(c["lines"])
+    lines = list(FALLBACK["lines"])
     if FORMAT == "long":
         lines = lines + lines[:4] + lines[-2:]
-    return {"title": c["title"], "lines": lines}
+    return {"title": FALLBACK["title"], "lines": lines}
 
 def try_acestep(lyrics, dur):
-    try:
-        from gradio_client import Client
-        client = Client("ACE-Step/Ace-Step-v1.5")
-        style = ("upbeat acoustic pop song, clear adult female vocal, guitar, glockenspiel, 120 bpm"
-                 if LANG == "en" else
-                 "upbeat acoustic pop song, clear adult male vocal, guitar, glockenspiel, 120 bpm")
-        res = client.predict(audio_duration=float(dur), prompt=style, lyrics=lyrics, api_name="/__call__")
-        f = res[0] if isinstance(res, (list, tuple)) else res
-        if f and os.path.exists(str(f)):
-            out = os.path.join(WORK_DIR, "song.wav")
-            subprocess.run(["ffmpeg", "-y", "-i", str(f), out], check=True)
-            return out
-    except Exception as e:
-        print("ACE-Step fallback:", e)
+    from gradio_client import Client
+    style = f"cheerful upbeat Hindi acoustic pop song, clear adult {GENDER} vocal singing, ukulele, guitar, glockenspiel, 120 bpm"
+    for space in ("ACE-Step/ACE-Step", "ACE-Step/Ace-Step-v1.5"):
+        try:
+            client = Client(space)
+            if space == "ACE-Step/ACE-Step":
+                res = client.predict(
+                    format="wav", audio_duration=float(dur), prompt=style, lyrics=lyrics,
+                    infer_step=35, guidance_scale=15, scheduler_type="euler", cfg_type="apg",
+                    omega_scale=10, manual_seeds=None, guidance_interval=0.5,
+                    guidance_interval_decay=0.0, min_guidance_scale=3,
+                    use_erg_tag=True, use_erg_lyric=True, use_erg_diffusion=True,
+                    oss_steps=None, guidance_scale_text=0.0, guidance_scale_lyric=0.0,
+                    api_name="/__call__"
+                )
+            else:
+                res = client.predict(audio_duration=float(dur), prompt=style, lyrics=lyrics, api_name="/text2music")
+            f = res[0] if isinstance(res, (list, tuple)) else res
+            if isinstance(f, dict):
+                f = f.get("value") or f.get("path")
+            if f and os.path.exists(str(f)):
+                out = os.path.join(WORK_DIR, "song.wav")
+                subprocess.run(["ffmpeg", "-y", "-i", str(f), out], check=True)
+                print("ACE-Step Singing OK via", space)
+                return out
+        except Exception as e:
+            print(f"ACE-Step ({space}) err:", e)
     return None
 
 def synth_melody(path, dur):
@@ -142,7 +125,7 @@ def synth_melody(path, dur):
 
 async def build_tts(lines, out_wav):
     import edge_tts
-    voice = "hi-IN-MadhurNeural" if LANG == "hi" else "en-US-AvaMultilingualNeural"
+    voice = "hi-IN-SwaraNeural" if GENDER == "female" else "hi-IN-MadhurNeural"
     tts_mp3 = os.path.join(WORK_DIR, "tts.mp3")
     await edge_tts.Communicate(" ... ".join([x[0] for x in lines]), voice=voice, pitch="+0Hz", rate="+0%").save(tts_mp3)
     dur = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", tts_mp3]).decode())
@@ -152,76 +135,50 @@ async def build_tts(lines, out_wav):
     return dur + 1.0
 
 def draw_cartoon_scene(path, seed):
-    rng = random.Random(seed)
-    palettes = [((30, 144, 255), (135, 206, 250), (60, 179, 113)), ((25, 35, 105), (72, 61, 139), (46, 139, 87)), ((255, 160, 90), (255, 220, 140), (70, 180, 100))]
-    top_c, mid_c, hill_c = palettes[seed % len(palettes)]
-    im = Image.new("RGB", (W, H), top_c)
+    im = Image.new("RGB", (W, H), (80, 175, 250))
     d = ImageDraw.Draw(im)
-    for y in range(H):
-        t = y / H
-        d.line([(0, y), (W, y)], fill=(int(top_c[0]*(1-t)+mid_c[0]*t), int(top_c[1]*(1-t)+mid_c[1]*t), int(top_c[2]*(1-t)+mid_c[2]*t)))
-    cx, cy = int(W * 0.72), int(H * 0.22)
-    d.ellipse([cx - 110, cy - 110, cx + 110, cy + 110], fill=(255, 225, 75))
-    for _ in range(18):
-        sx, sy, sr = rng.randint(40, W - 40), rng.randint(60, int(H * 0.6)), rng.randint(8, 22)
-        d.ellipse([sx - sr, sy - sr, sx + sr, sy + sr], fill=(255, 255, 210))
-    d.ellipse([-200, int(H * 0.72), W + 200, H + 300], fill=hill_c)
+    d.ellipse([W - 260, 120, W - 60, 320], fill=(255, 225, 75))
+    d.ellipse([-200, int(H * 0.72), W + 200, H + 300], fill=(60, 180, 95))
     im.save(path)
 
-def try_gemini_image(query, out_path):
-    if not LLM_KEY:
-        return False
+def fetch_flux_3d(prompt, out_img, pw, ph):
     try:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-exp-image-generation:generateContent?key={LLM_KEY}"
-        payload = {"contents": [{"parts": [{"text": f"Vibrant 3D Pixar-style cartoon animated character scene for: {query}. Cute, colorful, high detail, no text."}]}], "generationConfig": {"responseModalities": ["IMAGE", "TEXT"]}}
-        r = requests.post(url, json=payload, timeout=40).json()
-        for part in r.get("candidates", [{}])[0].get("content", {}).get("parts", []):
-            if "inlineData" in part:
-                open(out_path, "wb").write(base64.b64decode(part["inlineData"]["data"]))
-                return True
+        from gradio_client import Client
+        client = Client("black-forest-labs/FLUX.1-schnell")
+        res = client.predict(
+            prompt=prompt, seed=random.randint(0, 999999), randomize_seed=False,
+            width=pw, height=ph, num_inference_steps=4, api_name="/infer"
+        )
+        fpath = res[0] if isinstance(res, (list, tuple)) else res
+        if fpath and os.path.exists(str(fpath)):
+            Image.open(str(fpath)).convert("RGB").save(out_img, quality=95)
+            return True
     except Exception as e:
-        print("Gemini img fallback:", e)
+        print("FLUX.1-schnell err:", e)
     return False
 
 def fetch_clip(query, i, dur):
     out = os.path.join(WORK_DIR, f"c_{i}.mp4")
     img = os.path.join(WORK_DIR, f"im_{i}.jpg")
-    got_img = False
     pw, ph = (768, 1344) if FORMAT == "short" else (1344, 768)
     style_prompt = (
-        f"Ultra vibrant 3D Pixar Cocomelon style cartoon illustration, cute big-eyed smiling children "
-        f"and adorable animals in a bright sunny colorful world, {query}, "
-        f"glossy 3D render, saturated cheerful colors, sharp focus, no text, no watermark"
+        f"Ultra vibrant 3D Pixar Disney cartoon animation style, cute big-eyed smiling children "
+        f"and adorable animals in a bright sunny green garden with flowers, {query}, "
+        f"glossy 3D render, saturated cheerful colors, sharp focus, no text"
     )
-    for attempt in range(2):
+    got_img = fetch_flux_3d(style_prompt, img, pw, ph)
+    if not got_img:
         try:
-            seed = random.randint(1, 999999)
-            p_url = f"https://image.pollinations.ai/prompt/{urllib.parse.quote(style_prompt)}?width={pw}&height={ph}&model=flux&seed={seed}&nologo=true"
-            r = requests.get(p_url, timeout=50)
-            if r.status_code == 200 and len(r.content) > 8000:
+            r = requests.get(f"https://image.pollinations.ai/prompt/{urllib.parse.quote(style_prompt)}?width={pw}&height={ph}&model=flux&seed={random.randint(1,999999)}&nologo=true", timeout=45)
+            if r.status_code == 200 and "image" in r.headers.get("content-type", "") and len(r.content) > 15000:
                 open(img, "wb").write(r.content)
                 got_img = True
-                break
         except Exception as e:
-            print(f"Pollinations attempt {attempt+1}:", e)
-
-    if not got_img:
-        got_img = try_gemini_image(style_prompt, img)
-    if not got_img and PIXABAY_KEY:
-        for q in [f"{query} cartoon", "cute cartoon kids", "3d cartoon animals"]:
-            try:
-                hits = requests.get(f"https://pixabay.com/api/?key={PIXABAY_KEY}&q={urllib.parse.quote(q)}&image_type=illustration&per_page=8&safesearch=true", timeout=15).json().get("hits", [])
-                if hits:
-                    open(img, "wb").write(requests.get(random.choice(hits[:5])["largeImageURL"], timeout=25).content)
-                    got_img = True
-                    break
-            except Exception:
-                pass
+            print("Pollinations err:", e)
     if not got_img:
         draw_cartoon_scene(img, i)
 
     fr = max(24, int(dur * FPS))
-    # Alternate lively camera motion (zoom-in, zoom-out, gentle pan) for animated feel
     if i % 3 == 0:
         zp = f"zoompan=z='min(zoom+0.0018,1.18)':d={fr}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={W}x{H}:fps={FPS}"
     elif i % 3 == 1:
@@ -237,9 +194,9 @@ def fetch_clip(query, i, dur):
     return out
 
 def write_ass(lines, dur, path):
-    fn = "Noto Sans Devanagari" if LANG == "hi" else "DejaVu Sans"
-    fs, mv = (56, 480) if FORMAT == "short" else (50, 85)
-    hdr = f"[Script Info]\nScriptType: v4.00+\nPlayResX: {W}\nPlayResY: {H}\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Main,{fn},{fs},&H003CE6FF,&H00FFFFFF,&H00000000,&H99000000,-1,0,0,0,100,100,0,0,1,5,2,2,45,45,{mv},1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+    mv = 480 if FORMAT == "short" else 85
+    fs = 56 if FORMAT == "short" else 50
+    hdr = f"[Script Info]\nScriptType: v4.00+\nPlayResX: {W}\nPlayResY: {H}\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Main,Noto Sans Devanagari,{fs},&H003CE6FF,&H00FFFFFF,&H00000000,&H99000000,-1,0,0,0,100,100,0,0,1,5,2,2,45,45,{mv},1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     fmt = lambda s: f"{int(s//3600)}:{int((s%3600)//60):02d}:{s%60:05.2f}"
     step = dur / len(lines)
     ev = [f"Dialogue: 0,{fmt(i*step)},{fmt((i+1)*step)},Main,,0,0,0,,{l[0]}" for i, l in enumerate(lines)]
@@ -265,18 +222,8 @@ def main():
     write_ass(lines, dur, ass)
     subprocess.run(["ffmpeg", "-y", "-i", raw, "-i", wav, "-vf", f"ass={ass}", "-map", "0:v:0", "-map", "1:a:0", "-c:v", "libx264", "-preset", "fast", "-crf", "17", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest", OUT_VIDEO], check=True)
     subprocess.run(["ffmpeg", "-y", "-ss", "2", "-i", OUT_VIDEO, "-vframes", "1", "-vf", "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,eq=contrast=1.08:saturation=1.18", "-q:v", "2", OUT_THUMB], check=True)
-    desc = (
-        f"✨🎬 {plan['title']} 🎧🎵\n\n"
-        f"🌟 Lyrics / बोल:\n{ltxt}\n\n"
-        f"🌈 3D Animated Music & Rhythmic Storytelling for Everyone 🚀🔥\n"
-        f"#3DAnimation #MusicVideo #RhythmicPoetry #AnimatedStory #HindiSong #EnglishSong"
-    )
-    json.dump({
-        "title": f"{plan['title']} {'#shorts' if FORMAT=='short' else ''}".strip()[:100],
-        "description": desc,
-        "tags": ["3d animation", "music video", "animated story", "rhythmic poetry", "hindi song" if LANG=="hi" else "english song"],
-        "is_short": FORMAT == "short"
-    }, open(OUT_META, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    desc = f"✨🎬 {plan['title']} 🎧🎵\n\n🌟 बोल:\n{ltxt}\n\n🌈 3D Animated Hindi Music & Storytelling 🚀🔥\n#3DAnimation #HindiSong #MusicVideo #AnimatedStory"
+    json.dump({"title": f"{plan['title']} {'#shorts' if FORMAT=='short' else ''}".strip()[:100], "description": desc, "tags": ["3d animation", "hindi song", "music video", "animated story"], "is_short": FORMAT == "short"}, open(OUT_META, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
 if __name__ == "__main__":
     main()
