@@ -123,6 +123,38 @@ def synth_melody(path, dur):
         wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(sr)
         wf.writeframes((np.clip(audio, -0.9, 0.9) * 32767).astype(np.int16).tobytes())
 
+
+def build_zephyr_voice(lines, out_wav):
+    if not LLM_KEY:
+        return None
+    try:
+        script_txt = "Cheerfully and rhythmically perform this Hindi song with lively expression: " + " ... ".join([x[0] for x in lines])
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key={LLM_KEY}"
+        payload = {
+            "contents": [{"parts": [{"text": script_txt}]}],
+            "generationConfig": {
+                "responseModalities": ["AUDIO"],
+                "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Zephyr"}}}
+            }
+        }
+        r = requests.post(url, json=payload, timeout=60).json()
+        b64 = r["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
+        import base64
+        pcm = base64.b64decode(b64)
+        v_wav = os.path.join(WORK_DIR, "zephyr.wav")
+        with wave.open(v_wav, "w") as wf:
+            wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(24000)
+            wf.writeframes(pcm)
+        dur = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", v_wav]).decode())
+        mel = os.path.join(WORK_DIR, "mel_z.wav")
+        synth_melody(mel, dur + 1.5)
+        subprocess.run(["ffmpeg", "-y", "-i", v_wav, "-i", mel, "-filter_complex", "[0:a]volume=1.20[v];[1:a]volume=0.38[m];[v][m]amix=inputs=2:duration=longest", out_wav], check=True)
+        print("Zephyr Voice 1 OK, dur:", dur)
+        return dur + 1.0
+    except Exception as e:
+        print("Zephyr TTS fallback:", e)
+        return None
+
 async def build_tts(lines, out_wav):
     import edge_tts
     voice = "hi-IN-SwaraNeural" if GENDER == "female" else "hi-IN-MadhurNeural"
@@ -207,11 +239,9 @@ def main():
     save_history(plan["title"])
     lines = plan["lines"]
     ltxt = "\n".join([x[0] for x in lines])
-    wav = try_acestep(ltxt, 40.0 if FORMAT == "short" else 110.0)
-    if wav:
-        dur = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", wav]).decode())
-    else:
-        wav = os.path.join(WORK_DIR, "fb.wav")
+    wav = os.path.join(WORK_DIR, "voice1.wav")
+    dur = build_zephyr_voice(lines, wav)
+    if not dur:
         dur = asyncio.run(build_tts(lines, wav))
     clips = [fetch_clip(x[1], i, dur / len(lines)) for i, x in enumerate(lines)]
     ctxt = os.path.join(WORK_DIR, "concat.txt")
