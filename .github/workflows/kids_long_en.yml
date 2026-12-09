@@ -1,0 +1,26 @@
+name: Kids Rhymes (long - en)
+on:
+  workflow_dispatch:
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install google-api-python-client google-auth edge-tts gradio_client pillow numpy requests
+      - env:
+          LANG_MODE: "en"
+          FORMAT_MODE: "long"
+          PIXABAY_KEY: ${{ secrets.PIXABAY_KEY }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          KIDS_YT_REFRESH_TOKEN: ${{ secrets.KIDS_YT_REFRESH_TOKEN }}
+        run: |
+          python scripts/kids/generate_rhyme.py
+          python scripts/kids/youtube_upload.py
