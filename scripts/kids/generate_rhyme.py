@@ -204,7 +204,7 @@ def try_image_to_video(img_path, out_vid, dur):
     if FORMAT != "short":
         return False
     from gradio_client import handle_file
-    for space in ("multimodalart/wan2-1-fast", "Lightricks/ltx-video-distilled"):
+    for space in ("multimodalart/wan2-1-fast",):
         try:
             client = make_hf_client(space)
             api = client.view_api(return_format="dict")
@@ -258,7 +258,7 @@ def try_image_to_video(img_path, out_vid, dur):
             print(f"I2V ({space}) fallback:", repr(e))
     return False
     from gradio_client import handle_file
-    for space in ("multimodalart/wan2-1-fast", "Lightricks/ltx-video-distilled"):
+    for space in ("multimodalart/wan2-1-fast",):
         try:
             client = make_hf_client(space)
             api = client.view_api(return_format="dict")
@@ -298,7 +298,7 @@ def try_image_to_video(img_path, out_vid, dur):
             print(f"I2V ({space}) fallback:", e)
     return False
     from gradio_client import Client, handle_file
-    for space in ("multimodalart/wan2-1-fast", "Lightricks/ltx-video-distilled"):
+    for space in ("multimodalart/wan2-1-fast",):
         try:
             client = Client(space)
             res = client.predict(
