@@ -185,38 +185,30 @@ def try_gemini_image(query, out_path):
 
 def fetch_clip(query, i, dur):
     out = os.path.join(WORK_DIR, f"c_{i}.mp4")
-    # Alternate between Pixabay 3D cartoon animation videos & Pollinations 3D Pixar scenes for rich 3D cartoon mix
-    if PIXABAY_KEY and i % 2 == 0:
-        for q in [f"{query} cartoon", "3d cartoon", "cartoon animal", "cute animation", "fairy tale animation"]:
-            try:
-                url = f"https://pixabay.com/api/videos/?key={PIXABAY_KEY}&q={urllib.parse.quote(q)}&video_type=animation&per_page=10&safesearch=true"
-                hits = requests.get(url, timeout=15).json().get("hits", [])
-                if hits:
-                    pick = random.choice(hits[:6])
-                    v_url = pick["videos"].get("medium", pick["videos"]["small"])["url"]
-                    raw = os.path.join(WORK_DIR, f"r_{i}.mp4")
-                    open(raw, "wb").write(requests.get(v_url, timeout=30).content)
-                    subprocess.run(["ffmpeg", "-y", "-stream_loop", "-1", "-i", raw, "-t", f"{dur:.2f}", "-vf", f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps={FPS}", "-an", "-c:v", "libx264", "-preset", "fast", "-pix_fmt", "yuv420p", out], check=True)
-                    return out
-            except Exception as e:
-                print("Pixabay video try:", q, e)
-
     img = os.path.join(WORK_DIR, f"im_{i}.jpg")
     got_img = False
-    pw, ph = (720, 1280) if FORMAT == "short" else (1280, 720)
-    try:
-        seed = random.randint(1, 999999)
-        p_url = f"https://image.pollinations.ai/prompt/{urllib.parse.quote('3D Pixar Disney cartoon animation, cute characters, ' + query + ', vibrant colorful lighting, no text')}?width={pw}&height={ph}&seed={seed}&nologo=true"
-        r = requests.get(p_url, timeout=45)
-        if r.status_code == 200 and len(r.content) > 5000:
-            open(img, "wb").write(r.content)
-            got_img = True
-    except Exception:
-        pass
+    pw, ph = (768, 1344) if FORMAT == "short" else (1344, 768)
+    style_prompt = (
+        f"Ultra vibrant 3D Pixar Cocomelon style cartoon illustration, cute big-eyed smiling children "
+        f"and adorable animals in a bright sunny colorful world, {query}, "
+        f"glossy 3D render, saturated cheerful colors, sharp focus, no text, no watermark"
+    )
+    for attempt in range(2):
+        try:
+            seed = random.randint(1, 999999)
+            p_url = f"https://image.pollinations.ai/prompt/{urllib.parse.quote(style_prompt)}?width={pw}&height={ph}&model=flux&seed={seed}&nologo=true"
+            r = requests.get(p_url, timeout=50)
+            if r.status_code == 200 and len(r.content) > 8000:
+                open(img, "wb").write(r.content)
+                got_img = True
+                break
+        except Exception as e:
+            print(f"Pollinations attempt {attempt+1}:", e)
+
     if not got_img:
-        got_img = try_gemini_image(query, img)
+        got_img = try_gemini_image(style_prompt, img)
     if not got_img and PIXABAY_KEY:
-        for q in [f"{query} cartoon", "3d cartoon", "cute animal illustration"]:
+        for q in [f"{query} cartoon", "cute cartoon kids", "3d cartoon animals"]:
             try:
                 hits = requests.get(f"https://pixabay.com/api/?key={PIXABAY_KEY}&q={urllib.parse.quote(q)}&image_type=illustration&per_page=8&safesearch=true", timeout=15).json().get("hits", [])
                 if hits:
@@ -229,7 +221,19 @@ def fetch_clip(query, i, dur):
         draw_cartoon_scene(img, i)
 
     fr = max(24, int(dur * FPS))
-    subprocess.run(["ffmpeg", "-y", "-loop", "1", "-i", img, "-vf", f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},zoompan=z='min(zoom+0.0014,1.16)':d={fr}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={W}x{H}:fps={FPS}", "-t", f"{dur:.2f}", "-c:v", "libx264", "-preset", "fast", "-pix_fmt", "yuv420p", out], check=True)
+    # Alternate lively camera motion (zoom-in, zoom-out, gentle pan) for animated feel
+    if i % 3 == 0:
+        zp = f"zoompan=z='min(zoom+0.0018,1.18)':d={fr}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={W}x{H}:fps={FPS}"
+    elif i % 3 == 1:
+        zp = f"zoompan=z='if(lte(on,1),1.16,max(zoom-0.0016,1.0))':d={fr}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={W}x{H}:fps={FPS}"
+    else:
+        zp = f"zoompan=z='1.12':d={fr}:x='(iw-iw/zoom)*on/{fr}':y='ih/2-(ih/zoom/2)':s={W}x{H}:fps={FPS}"
+
+    subprocess.run([
+        "ffmpeg", "-y", "-loop", "1", "-i", img,
+        "-vf", f"scale={W*2}:{H*2}:force_original_aspect_ratio=increase,crop={W*2}:{H*2},{zp},eq=saturation=1.12:contrast=1.04",
+        "-t", f"{dur:.2f}", "-c:v", "libx264", "-preset", "fast", "-pix_fmt", "yuv420p", out
+    ], check=True)
     return out
 
 def write_ass(lines, dur, path):
