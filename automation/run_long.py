@@ -81,7 +81,7 @@ def _merge(segs, work):
     return cur[0]
 def run():
     hp = Path("automation/history.json")
-    hist = "Fontname=Noto Sans Devanagari,Fontsize=18,Bold=-1,BorderStyle=1,OutlineColour=\st = json.loads(hp.read_text()) if hp.exists() else {"topics": [], "clip_ids": []}H00000000,Outline=2,Shadow=1,MarginV=16"
+    hist = json.loads(hp.read_text()) if hp.exists() else {"topics": [], "clip_ids": []}
     data = _plan(hist["topics"])
     work = Path("build_long")
     work.mkdir(exist_ok=True)
@@ -131,7 +131,7 @@ def run():
     (work / "a.txt").write_text("\n".join(f"file '{p.name}'" for p in auds))
     (work / "cap.srt").write_text("\n".join(f"{i}\n{_ts(a)} --> {_ts(b)}\n{tx}\n" for i, (a, b, tx) in enumerate(subs, 1)), encoding="utf-8")
     subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(work / "a.txt"), "-c:a", "aac", str(work / "vox.m4a")], check=True)
-    st = "Fontname=Noto Sans Devanagari,Fontsize=18,Bold=-1,BorderStyle=1,OutlineColour=\st = "Fontname=Noto Sans Devanagari,Fontsize=44,Bold=-1,ScaleX=100,Spacing=0,BorderStyle=1,OutlineColour=&HFF000000,BackColour=&H90000000,Outline=4,Shadow=2,MarginV=48"H00000000,Outline=2,Shadow=1,MarginV=16"
+    st = "Fontname=Noto Sans Devanagari,Fontsize=18,Bold=-1,BorderStyle=1,OutlineColour=&H00000000,Outline=2,Shadow=1,MarginV=16"
     fc = "[1:a]asplit=2[v1][v2];[2:a][v2]sidechaincompress=threshold=0.02:ratio=6:attack=40:release=350[bg];[v1][bg]amix=inputs=2:duration=first:normalize=0[a]"
     final = work / "long.mp4"
     subprocess.run([
