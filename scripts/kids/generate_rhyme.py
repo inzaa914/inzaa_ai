@@ -9,75 +9,96 @@ LLM_KEY = os.getenv("LLM_API_KEY", "").strip()
 
 WORK_DIR = "build_kids"
 os.makedirs(WORK_DIR, exist_ok=True)
+HIST_FILE = "scripts/kids/history.json"
 OUT_VIDEO, OUT_THUMB, OUT_META = "output_video.mp4", "output_thumb.jpg", "video_meta.json"
 W, H = (1080, 1920) if FORMAT == "short" else (1920, 1080)
 FPS = 24
 
+THEMES = [
+    "Space Rocket & Dancing Planets", "Jungle Express Train Ride", "Friendly Rainbow Dinosaur",
+    "Little Talking Robot Friend", "Paper Boat in Monsoon Rain", "Magical Ice Cream Castle",
+    "Dancing Penguins on Ice", "Flying Magic Carpet", "Picnic on the Moon",
+    "Underwater Mermaids & Octopus", "Brave Little Red Firetruck", "Busy Honeybee & Sunflowers",
+    "Superhero Puppy Adventure", "Bouncing Jungle Monkeys", "Glowing Firefly Forest",
+    "Color-Changing Chameleon", "Cloudy Sky Balloon Ride", "Happy Singing Guitar Bear",
+]
+
 FALLBACK = {
     "en": [
         {
-            "title": "Happy Sunny Day Song | Animated Musical Story",
+            "title": "Rocket Ride to Mars | 3D Musical Story",
             "lines": [
-                ("Clap your hands and feel the beat,", "happy dancing animation"),
-                ("Wave hello to the morning street!", "sun clouds sky animation"),
-                ("Little birdies sing a sweet tune,", "bird tree colorful"),
-                ("Dancing together until afternoon!", "cute animals cartoon"),
-                ("Count one two three, laugh and play,", "colorful animation"),
-                ("Smile so bright, it's a lovely day!", "rainbow flowers colorful"),
-            ],
-        },
-        {
-            "title": "Golden Starlight | Animated Bedtime Poem",
-            "lines": [
-                ("Twinkle twinkle little golden star,", "stars night sky animation"),
-                ("Shining brightly from up so far!", "moon stars cartoon"),
-                ("Soft white clouds go floating by,", "clouds sky animation"),
-                ("Golden lights dance in the sky!", "glowing lights forest"),
-                ("Close your eyes and dream so sweet,", "cute bunny cartoon"),
-                ("Stars will glow while you sleep!", "night sky stars colorful"),
+                ("Zoom goes the rocket up so high,", "3d cartoon rocket space"),
+                ("Waving at planets passing by!", "3d cartoon planets smiling"),
+                ("Red Mars winks and starts to spin,", "3d cartoon astronaut dancing"),
+                ("Let the cosmic dance begin!", "3d cartoon stars galaxy"),
+                ("Floating in zero gravity fun,", "3d cartoon spaceship colorful"),
+                ("Zooming back home before the sun!", "3d cartoon earth sunrise"),
             ],
         },
     ],
     "hi": [
         {
-            "title": "चंदा मामा और तारे | Hindi Musical Story",
+            "title": "जंगल की रेलगाड़ी | 3D Hindi Musical Story",
             "lines": [
-                ("चंदा मामा दूर के, पुए पकाएं बूर के!", "moon night sky"),
-                ("टिम-टिम करते प्यारे तारे,", "stars animation"),
-                ("लगते सबको सबसे न्यारे!", "happy animation"),
-                ("चिड़िया बोली चीं-चीं-चीं,", "colorful bird tree"),
-                ("तितली नाची झूम-झूम के!", "butterfly flowers"),
-                ("आओ मिलकर गाएं गीत, बन जाएं सब मीत!", "dancing park cartoon"),
-            ],
-        },
-        {
-            "title": "मछली और बारिश | Hindi Animated Song",
-            "lines": [
-                ("नीले पानी में मछली तैरती,", "colorful fish underwater"),
-                ("बुलबुले उड़ाके खुशियां बिखेरती!", "underwater bubbles"),
-                ("रिमझिम बारिश छम-छम आई,", "rain umbrella animation"),
-                ("मेंढक बोला टर्र-टर्र भाई!", "green frog pond"),
-                ("इंद्रधनुष के सातों रंग,", "rainbow clouds sky"),
-                ("नाचो गाओ सबके संग!", "colorful celebration"),
+                ("छुक-छुक करती आई रेल,", "3d cartoon train jungle"),
+                ("हाथी भालू का देखो खेल!", "3d cartoon elephant bear"),
+                ("बंदर मामा बजाएं सीटी,", "3d cartoon monkey smiling"),
+                ("हिरण नाचे मीठी-मीठी!", "3d cartoon deer forest"),
+                ("रंग-बिरंगे गुब्बारे उड़ें,", "3d cartoon balloons sky"),
+                ("सब मिलकर खुशियों से जुड़ें!", "3d cartoon animals party"),
             ],
         },
     ],
 }
 
+def load_history():
+    if os.path.exists(HIST_FILE):
+        try:
+            return json.load(open(HIST_FILE, "r", encoding="utf-8"))
+        except Exception:
+            pass
+    return []
+
+def save_history(title):
+    hist = load_history()
+    hist.append(title)
+    json.dump(hist[-40:], open(HIST_FILE, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+
 def get_rhyme_plan():
     n = 6 if FORMAT == "short" else 14
+    used = load_history()
+    avail = [t for t in THEMES if t not in used[-15:]] or THEMES
+    theme = random.choice(avail)
     if LLM_KEY:
-        try:
-            ln = "Hindi (Devanagari)" if LANG == "hi" else "English"
-            p = f'Write a cheerful rhythmic song/poem for all ages in {ln} with {n} short lines. Return ONLY JSON: {{"title":"...","lines":[["lyric","2-word simple english 3D animation keyword"]]}}'
-            r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={LLM_KEY}",
-                              json={"contents": [{"parts": [{"text": p}]}]}, timeout=25)
-            txt = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip().strip("`").removeprefix("json").strip()
-            d = json.loads(txt)
-            if len(d.get("lines", [])) >= 4:
-                return d
-        except Exception as e:
-            print("LLM fallback:", e)
+        ln = "Hindi (Devanagari)" if LANG == "hi" else "English"
+        prompt = (
+            f"Write a brand-new, super catchy, modern rhythmic song/poem in {ln} about '{theme}' "
+            f"with exactly {n} short singable lines. Avoid generic old rhymes and avoid: {used[-15:]}. "
+            f'Return ONLY valid JSON: {{"title": "catchy title (no Kids/Nursery word)", '
+            f'"lines": [["singable line", "3-word 3D Pixar cartoon scene description in English"], ...]}}'
+        )
+        models = ("gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash")
+        for m in models:
+            try:
+                r = requests.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent",
+                    params={"key": LLM_KEY},
+                    json={"contents": [{"parts": [{"text": prompt}]}],
+                          "generationConfig": {"responseMimeType": "application/json"}},
+                    timeout=35,
+                )
+                if r.status_code == 200:
+                    txt = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+                    d = json.loads(txt)
+                    if len(d.get("lines", [])) >= 4:
+                        print(f"Generated fresh rhyme via {m}: {d['title']}")
+                        return d
+                else:
+                    print(f"Model {m} HTTP {r.status_code}: {r.text[:160]}")
+            except Exception as e:
+                print(f"Model {m} err:", e)
+
     c = random.choice(FALLBACK[LANG])
     lines = list(c["lines"])
     if FORMAT == "long":
@@ -152,7 +173,7 @@ def try_gemini_image(query, out_path):
         return False
     try:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-exp-image-generation:generateContent?key={LLM_KEY}"
-        payload = {"contents": [{"parts": [{"text": f"Vibrant 3D Pixar-style animated scene for: {query}. Colorful, high detail, no text."}]}], "generationConfig": {"responseModalities": ["IMAGE", "TEXT"]}}
+        payload = {"contents": [{"parts": [{"text": f"Vibrant 3D Pixar-style cartoon animated character scene for: {query}. Cute, colorful, high detail, no text."}]}], "generationConfig": {"responseModalities": ["IMAGE", "TEXT"]}}
         r = requests.post(url, json=payload, timeout=40).json()
         for part in r.get("candidates", [{}])[0].get("content", {}).get("parts", []):
             if "inlineData" in part:
@@ -164,15 +185,14 @@ def try_gemini_image(query, out_path):
 
 def fetch_clip(query, i, dur):
     out = os.path.join(WORK_DIR, f"c_{i}.mp4")
-    if PIXABAY_KEY:
-        for q in [f"{query} animation", query, "3d animation", "cartoon animation", "colorful cartoon"]:
+    # Alternate between Pixabay 3D cartoon animation videos & Pollinations 3D Pixar scenes for rich 3D cartoon mix
+    if PIXABAY_KEY and i % 2 == 0:
+        for q in [f"{query} cartoon", "3d cartoon", "cartoon animal", "cute animation", "fairy tale animation"]:
             try:
-                url = f"https://pixabay.com/api/videos/?key={PIXABAY_KEY}&q={urllib.parse.quote(q)}&video_type=animation&per_page=8&safesearch=true"
+                url = f"https://pixabay.com/api/videos/?key={PIXABAY_KEY}&q={urllib.parse.quote(q)}&video_type=animation&per_page=10&safesearch=true"
                 hits = requests.get(url, timeout=15).json().get("hits", [])
-                if not hits:
-                    hits = requests.get(f"https://pixabay.com/api/videos/?key={PIXABAY_KEY}&q={urllib.parse.quote(q)}&per_page=8&safesearch=true", timeout=15).json().get("hits", [])
                 if hits:
-                    pick = random.choice(hits[:5])
+                    pick = random.choice(hits[:6])
                     v_url = pick["videos"].get("medium", pick["videos"]["small"])["url"]
                     raw = os.path.join(WORK_DIR, f"r_{i}.mp4")
                     open(raw, "wb").write(requests.get(v_url, timeout=30).content)
@@ -183,8 +203,20 @@ def fetch_clip(query, i, dur):
 
     img = os.path.join(WORK_DIR, f"im_{i}.jpg")
     got_img = False
-    if PIXABAY_KEY:
-        for q in [query, "3d cartoon", "colorful illustration"]:
+    pw, ph = (720, 1280) if FORMAT == "short" else (1280, 720)
+    try:
+        seed = random.randint(1, 999999)
+        p_url = f"https://image.pollinations.ai/prompt/{urllib.parse.quote('3D Pixar Disney cartoon animation, cute characters, ' + query + ', vibrant colorful lighting, no text')}?width={pw}&height={ph}&seed={seed}&nologo=true"
+        r = requests.get(p_url, timeout=45)
+        if r.status_code == 200 and len(r.content) > 5000:
+            open(img, "wb").write(r.content)
+            got_img = True
+    except Exception:
+        pass
+    if not got_img:
+        got_img = try_gemini_image(query, img)
+    if not got_img and PIXABAY_KEY:
+        for q in [f"{query} cartoon", "3d cartoon", "cute animal illustration"]:
             try:
                 hits = requests.get(f"https://pixabay.com/api/?key={PIXABAY_KEY}&q={urllib.parse.quote(q)}&image_type=illustration&per_page=8&safesearch=true", timeout=15).json().get("hits", [])
                 if hits:
@@ -194,20 +226,10 @@ def fetch_clip(query, i, dur):
             except Exception:
                 pass
     if not got_img:
-        try:
-            r = requests.get(f"https://image.pollinations.ai/prompt/{urllib.parse.quote('Vibrant 3D Pixar cartoon, ' + query + ', no text')}?width=720&height=1280&nologo=true", timeout=45)
-            if r.status_code == 200 and len(r.content) > 5000:
-                open(img, "wb").write(r.content)
-                got_img = True
-        except Exception:
-            pass
-    if not got_img:
-        got_img = try_gemini_image(query, img)
-    if not got_img:
         draw_cartoon_scene(img, i)
 
     fr = max(24, int(dur * FPS))
-    subprocess.run(["ffmpeg", "-y", "-loop", "1", "-i", img, "-vf", f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},zoompan=z='min(zoom+0.0012,1.15)':d={fr}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={W}x{H}:fps={FPS}", "-t", f"{dur:.2f}", "-c:v", "libx264", "-preset", "fast", "-pix_fmt", "yuv420p", out], check=True)
+    subprocess.run(["ffmpeg", "-y", "-loop", "1", "-i", img, "-vf", f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},zoompan=z='min(zoom+0.0014,1.16)':d={fr}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={W}x{H}:fps={FPS}", "-t", f"{dur:.2f}", "-c:v", "libx264", "-preset", "fast", "-pix_fmt", "yuv420p", out], check=True)
     return out
 
 def write_ass(lines, dur, path):
@@ -221,6 +243,7 @@ def write_ass(lines, dur, path):
 
 def main():
     plan = get_rhyme_plan()
+    save_history(plan["title"])
     lines = plan["lines"]
     ltxt = "\n".join([x[0] for x in lines])
     wav = try_acestep(ltxt, 40.0 if FORMAT == "short" else 110.0)
