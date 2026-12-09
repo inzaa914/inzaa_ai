@@ -172,22 +172,30 @@ def draw_cartoon_scene(path, seed):
     im.save(path)
 
 def fetch_flux_3d(prompt, out_img, pw, ph):
+    import urllib.parse
     try:
-        from gradio_client import Client
+        url = f"https://image.pollinations.ai/prompt/{urllib.parse.quote(prompt)}?model=flux&width={pw}&height={ph}&nologo=true&seed={random.randint(1,999999)}"
+        r = requests.get(url, timeout=30)
+        if r.status_code == 200 and len(r.content) > 15000 and r.content[:2] in (b'\xff\xd8', b'\x89P'):
+            open(out_img, "wb").write(r.content)
+            print("Pollinations 3D Pixar image OK")
+            return True
+    except Exception as e:
+        print("Pollinations fallback:", e)
+    try:
         client = make_hf_client("black-forest-labs/FLUX.1-schnell")
-        res = client.predict(
-            prompt=prompt, seed=random.randint(0, 999999), randomize_seed=False,
-            width=pw, height=ph, num_inference_steps=4, api_name="/infer"
-        )
-        fpath = res[0] if isinstance(res, (list, tuple)) else res
-        if fpath and os.path.exists(str(fpath)):
-            Image.open(str(fpath)).convert("RGB").save(out_img, quality=95)
+        res = client.predict(prompt=prompt, seed=0, randomize_seed=True, width=pw, height=ph, num_inference_steps=4, api_name="/infer")
+        img = res[0] if isinstance(res, (list, tuple)) else res
+        if isinstance(img, dict):
+            img = img.get("path") or img.get("url")
+        if img and os.path.exists(str(img)):
+            from PIL import Image
+            Image.open(str(img)).convert("RGB").save(out_img, quality=95)
             print("FLUX 3D Pixar image OK")
             return True
     except Exception as e:
         print("FLUX.1-schnell err:", e)
     return False
-
 
 def make_hf_client(space):
     import inspect
