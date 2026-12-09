@@ -19,6 +19,7 @@ jobs:
           FORMAT_MODE: "long"
           PIXABAY_KEY: ${{ secrets.PIXABAY_KEY }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           KIDS_YT_REFRESH_TOKEN: ${{ secrets.KIDS_YT_REFRESH_TOKEN }}

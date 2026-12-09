@@ -174,7 +174,7 @@ def draw_cartoon_scene(path, seed):
 def fetch_flux_3d(prompt, out_img, pw, ph):
     try:
         from gradio_client import Client
-        client = Client("black-forest-labs/FLUX.1-schnell")
+        client = make_hf_client("black-forest-labs/FLUX.1-schnell")
         res = client.predict(
             prompt=prompt, seed=random.randint(0, 999999), randomize_seed=False,
             width=pw, height=ph, num_inference_steps=4, api_name="/infer"
@@ -188,9 +188,61 @@ def fetch_flux_3d(prompt, out_img, pw, ph):
         print("FLUX.1-schnell err:", e)
     return False
 
+
+def make_hf_client(space):
+    import inspect
+    from gradio_client import Client
+    tok = os.environ.get("HF_TOKEN", "").strip() or None
+    sig = inspect.signature(Client.__init__).parameters
+    if tok and "token" in sig:
+        return Client(space, token=tok)
+    if tok and "hf_token" in sig:
+        return Client(space, hf_token=tok)
+    return Client(space)
+
 def try_image_to_video(img_path, out_vid, dur):
     if FORMAT != "short":
         return False
+    from gradio_client import handle_file
+    for space in ("multimodalart/wan2-1-fast", "Lightricks/ltx-video-distilled"):
+        try:
+            client = make_hf_client(space)
+            api = client.view_api(return_format="dict")
+            ep_name, ep_info = None, None
+            for name, info in api.get("named_endpoints", {}).items():
+                pnames = [x.get("parameter_name", "").lower() for x in info.get("parameters", [])]
+                if any("image" in n for n in pnames) and any("prompt" in n for n in pnames):
+                    ep_name, ep_info = name, info
+                    break
+            if not ep_name:
+                continue
+            kwargs = {}
+            for param in ep_info.get("parameters", []):
+                pname = param.get("parameter_name", "")
+                pl = pname.lower()
+                if "image" in pl and "video" not in pl:
+                    kwargs[pname] = handle_file(img_path)
+                elif pl == "prompt":
+                    kwargs[pname] = "cute 3D Pixar character smiling, clapping, gentle lively cartoon animation"
+                elif "duration" in pl:
+                    kwargs[pname] = min(3.0, max(1.5, float(dur)))
+                elif param.get("parameter_has_default"):
+                    kwargs[pname] = param.get("parameter_default")
+            res = client.predict(**kwargs, api_name=ep_name)
+            v = res[0] if isinstance(res, (list, tuple)) else res
+            if isinstance(v, dict):
+                v = v.get("video") or v.get("value") or v.get("path")
+            if v and os.path.exists(str(v)):
+                subprocess.run([
+                    "ffmpeg", "-y", "-stream_loop", "-1", "-i", str(v), "-t", f"{dur:.2f}",
+                    "-vf", f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps={FPS}",
+                    "-an", "-c:v", "libx264", "-preset", "fast", "-pix_fmt", "yuv420p", out_vid
+                ], check=True)
+                print("Animated I2V OK via", space, ep_name)
+                return True
+        except Exception as e:
+            print(f"I2V ({space}) fallback:", e)
+    return False
     from gradio_client import Client, handle_file
     for space in ("multimodalart/wan2-1-fast", "Lightricks/ltx-video-distilled"):
         try:
