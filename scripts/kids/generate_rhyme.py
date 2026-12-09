@@ -106,54 +106,56 @@ def try_acestep(lyrics, dur):
     return None
 
 def synth_melody(path, dur):
+    # 1. Try 100% CC0 Non-Copyright Happy Ukulele/Acoustic BGM from FreePD
+    cc0_tracks = [
+        "https://freepd.com/music/Happy%20Whistling%20Ukulele.mp3",
+        "https://freepd.com/music/Carefree%20Melody.mp3",
+        "https://freepd.com/music/Sunny%20Day.mp3",
+    ]
+    for url in random.sample(cc0_tracks, len(cc0_tracks)):
+        try:
+            r = requests.get(url, timeout=20)
+            if r.status_code == 200 and len(r.content) > 50000:
+                mp3 = os.path.join(WORK_DIR, "cc0_bgm.mp3")
+                open(mp3, "wb").write(r.content)
+                subprocess.run(["ffmpeg", "-y", "-stream_loop", "-1", "-i", mp3, "-t", f"{dur:.2f}", path], check=True)
+                print("CC0 Non-Copyright BGM loaded:", url)
+                return
+        except Exception:
+            pass
+
+    # 2. Compulsory rich multi-layer upbeat kids band (melody + bass + claps)
     sr, n = 44100, int(44100 * dur)
     audio = np.zeros(n, dtype=np.float64)
     scale = [72, 74, 76, 79, 81, 79, 76, 74]
+    bass_notes = [48, 53, 55, 48]
+    rng = np.random.default_rng(42)
     t_pos, idx = 0.0, 0
     while t_pos < dur - 0.3:
         f = 440.0 * (2.0 ** ((scale[idx % 8] - 69) / 12.0))
         i0, ln = int(t_pos * sr), int(0.42 * sr)
         t = np.arange(ln) / sr
-        tone = (0.7 * np.sin(2 * np.pi * f * t) + 0.25 * np.sin(4 * np.pi * f * t)) * np.minimum(1.0, t / 0.01) * np.exp(-t * 4.5) * 0.20
+        tone = (0.65 * np.sin(2*np.pi*f*t) + 0.25 * np.sin(4*np.pi*f*t)) * np.minimum(1.0, t/0.01) * np.exp(-t*4.2) * 0.22
         end = min(n, i0 + ln)
         audio[i0:end] += tone[:end - i0]
+        if idx % 2 == 0:
+            bf = 440.0 * (2.0 ** ((bass_notes[(idx // 2) % 4] - 69) / 12.0))
+            bln = int(0.85 * sr)
+            bt = np.arange(bln) / sr
+            btone = np.sin(2*np.pi*bf*bt) * np.minimum(1.0, bt/0.02) * np.exp(-bt*1.8) * 0.16
+            bend = min(n, i0 + bln)
+            audio[i0:bend] += btone[:bend - i0]
+        else:
+            cln = int(0.05 * sr)
+            ct = np.arange(cln) / sr
+            clap = rng.normal(0, 1, cln) * np.exp(-ct * 55.0) * 0.04
+            cend = min(n, i0 + cln)
+            audio[i0:cend] += clap[:cend - i0]
         t_pos += 0.5
         idx += 1
     with wave.open(path, "w") as wf:
         wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(sr)
         wf.writeframes((np.clip(audio, -0.9, 0.9) * 32767).astype(np.int16).tobytes())
-
-
-def build_zephyr_voice(lines, out_wav):
-    if not LLM_KEY:
-        return None
-    try:
-        script_txt = "Cheerfully and rhythmically perform this Hindi song with lively expression: " + " ... ".join([x[0] for x in lines])
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key={LLM_KEY}"
-        payload = {
-            "contents": [{"parts": [{"text": script_txt}]}],
-            "generationConfig": {
-                "responseModalities": ["AUDIO"],
-                "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Zephyr"}}}
-            }
-        }
-        r = requests.post(url, json=payload, timeout=60).json()
-        b64 = r["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
-        import base64
-        pcm = base64.b64decode(b64)
-        v_wav = os.path.join(WORK_DIR, "zephyr.wav")
-        with wave.open(v_wav, "w") as wf:
-            wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(24000)
-            wf.writeframes(pcm)
-        dur = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", v_wav]).decode())
-        mel = os.path.join(WORK_DIR, "mel_z.wav")
-        synth_melody(mel, dur + 1.5)
-        subprocess.run(["ffmpeg", "-y", "-i", v_wav, "-i", mel, "-filter_complex", "[0:a]volume=1.20[v];[1:a]volume=0.38[m];[v][m]amix=inputs=2:duration=longest", out_wav], check=True)
-        print("Zephyr Voice 1 OK, dur:", dur)
-        return dur + 1.0
-    except Exception as e:
-        print("Zephyr TTS fallback:", e)
-        return None
 
 async def build_tts(lines, out_wav):
     import edge_tts
