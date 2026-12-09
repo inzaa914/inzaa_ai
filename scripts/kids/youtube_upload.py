@@ -16,11 +16,11 @@ def main():
     )
     yt = build("youtube", "v3", credentials=creds)
     body = {
-        "snippet": {"title": meta["title"], "description": meta["description"], "tags": meta["tags"], "categoryId": "1"},
-        "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": True},
+        "snippet": {"title": meta["title"], "description": meta["description"], "tags": meta["tags"], "categoryId": "10"},
+        "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False},
     }
     resp = yt.videos().insert(part="snippet,status", body=body, media_body=MediaFileUpload("output_video.mp4", chunksize=-1, resumable=True)).execute()
-    print("Uploaded Kids Video:", resp["id"])
+    print("Uploaded Video:", resp["id"])
     if not meta.get("is_short") and os.path.exists("output_thumb.jpg"):
         yt.thumbnails().set(videoId=resp["id"], media_body=MediaFileUpload("output_thumb.jpg")).execute()
 
