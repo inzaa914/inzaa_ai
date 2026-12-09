@@ -20,7 +20,7 @@ class _YtAutomationScreenState extends State<YtAutomationScreen> {
   final _ctrls = {for (final k in _keys) k: TextEditingController()};
   Set<String> _set = {};
   List _videos = [];
-  bool _enabled = true, _busy = false, _ytOk = false;
+  bool _enabled = true, _busy = false, _ytOk = false, _kidsYtOk = false;
   String _status = '';
 
   @override
@@ -32,8 +32,10 @@ class _YtAutomationScreenState extends State<YtAutomationScreen> {
   Future<void> _boot() async {
     final pat = await _store.read(key: 'gh_pat');
     final rt = await _store.read(key: 'yt_rt');
+    final krt = await _store.read(key: 'kids_yt_rt');
     if (pat != null && mounted) { _patCtrl.text = pat; _sync(); }
     if (rt != null && mounted) { setState(() => _ytOk = true); _loadDash(rt); }
+    if (krt != null && mounted) setState(() => _kidsYtOk = true);
   }
 
   Map<String, String> _hdr(String p) => {'Authorization': 'Bearer $p', 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'};
@@ -79,6 +81,32 @@ class _YtAutomationScreenState extends State<YtAutomationScreen> {
     } catch (e) { setState(() => _status = '$e'); }
     finally { if (mounted) setState(() => _busy = false); }
   }
+
+  Future<void> _connectKidsYt() async {
+    setState(() { _busy = true; _status = 'Kids YouTube login khul raha hai...'; });
+    try {
+      final rt = await connectYouTubeRefreshToken();
+      await _store.write(key: 'kids_yt_rt', value: rt);
+      setState(() => _kidsYtOk = true);
+      final p = _patCtrl.text.trim();
+      if (p.isNotEmpty) await _putSecret(p, 'KIDS_YT_REFRESH_TOKEN', rt);
+      setState(() => _status = p.isEmpty ? 'Kids YT connected (PAT daalo)' : 'Kids YT connected!');
+    } catch (e) { setState(() => _status = '$e'); }
+    finally { if (mounted) setState(() => _busy = false); }
+  }
+
+  Future<void> _runKids(String fmt, String lng) async {
+    final p = _patCtrl.text.trim();
+    if (p.isEmpty) { setState(() => _status = 'GitHub PAT daalo'); return; }
+    setState(() { _busy = true; _status = 'Starting kids_${fmt}_$lng...'; });
+    try {
+      final r = await http.post(Uri.parse('https://api.github.com/repos/$_repo/actions/workflows/kids_${fmt}_$lng.yml/dispatches'),
+        headers: {..._hdr(p), 'Content-Type': 'application/json'}, body: jsonEncode({'ref': 'main'}));
+      setState(() => _status = r.statusCode == 204 ? 'Kids $fmt ($lng) started!' : 'Error ${r.statusCode}');
+    } catch (e) { setState(() => _status = '$e'); }
+    finally { if (mounted) setState(() => _busy = false); }
+  }
+
   Future<void> _setDaily(bool v) async {
     setState(() => _enabled = v);
     final p = _patCtrl.text.trim();
@@ -128,6 +156,17 @@ class _YtAutomationScreenState extends State<YtAutomationScreen> {
       if (_videos.isEmpty) const Text('Connect ke baad videos aur views yahan dikhenge'),
       for (final v in _videos) ListTile(dense: true, title: Text('${v['title']}', maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text('${v['views']} views · ${v['likes']} likes · ${v['comments']} comments')),
+      const Divider(height: 28),
+      const Text('Kids Rhymes (2nd Channel)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+      const SizedBox(height: 6),
+      ElevatedButton(onPressed: _busy ? null : _connectKidsYt, child: Text(_kidsYtOk ? 'Kids YT Connected (Reconnect)' : 'Connect Kids YouTube')),
+      Wrap(spacing: 8, children: [
+        ElevatedButton(onPressed: _busy ? null : () => _runKids('short', 'hi'), child: const Text('Short HI')),
+        ElevatedButton(onPressed: _busy ? null : () => _runKids('short', 'en'), child: const Text('Short EN')),
+        ElevatedButton(onPressed: _busy ? null : () => _runKids('long', 'hi'), child: const Text('Long HI')),
+        ElevatedButton(onPressed: _busy ? null : () => _runKids('long', 'en'), child: const Text('Long EN')),
+      ]),
+      const Divider(height: 28),
       TextField(controller: _patCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'GitHub PAT (background runner)')),
       for (final k in _keys) Row(children: [
         Expanded(child: TextField(controller: _ctrls[k], obscureText: true, decoration: InputDecoration(labelText: '$k (${_set.contains(k) ? "OK" : "Missing"})'))),
