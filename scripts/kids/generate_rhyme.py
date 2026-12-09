@@ -2,7 +2,7 @@ import os, json, base64, wave, random, asyncio, urllib.parse, subprocess, reques
 import numpy as np
 from PIL import Image, ImageDraw
 
-LANG = "hi"
+LANG = "en"
 FORMAT = os.getenv("FORMAT_MODE", "short").lower()
 PIXABAY_KEY = os.getenv("PIXABAY_KEY", "").strip()
 LLM_KEY = os.getenv("LLM_API_KEY", "").strip()
@@ -15,10 +15,10 @@ W, H = (1080, 1920) if FORMAT == "short" else (1920, 1080)
 FPS = 24
 
 THEMES = [
-    "बाग में गिटार बजाता लड़का और नाचते दोस्त", "जंगल की रेलगाड़ी और प्यारे जानवर",
-    "अंतरिक्ष में रॉकेट और नाचते तारे", "बारिश में कागज़ की नाव और मेंढक",
-    "इंद्रधनुष के रंग और उड़ती तितलियाँ", "चंदा मामा की सैर और जुगनू",
-    "जादुई बगीचे में गाते पक्षी", "पहाड़ों के ऊपर उड़ता गुब्बारा",
+    "Funny Puppy Playing Guitar in a Sunny Park", "Tiny Astronaut Cat Exploring Colorful Planets",
+    "Clumsy Baby Elephant & Bunny Bakery Adventure", "Brave Little Duckling Surfing Rain Puddles",
+    "Jungle Animal Band Jamming Together", "Friendly Robot Learning to Dance in a Garden",
+    "Magical Midnight Fireflies & Treehouse Party", "Happy Bear Cooking Pancakes in the Woods",
 ]
 
 FALLBACK = {
@@ -49,10 +49,10 @@ def get_rhyme_plan():
     theme = random.choice([t for t in THEMES if t not in used[-10:]] or THEMES)
     if LLM_KEY:
         prompt = (
-            f"Write a brand-new, super catchy, rhythmic Hindi song/poem (Devanagari script) about '{theme}' "
+            f"Write a brand-new, viral, super catchy English rhythmic story-song for global US/Europe audience about '{theme}' "
             f"with exactly {n} short singable lines. Do NOT include words like Kids/Nursery/Bachon. Avoid: {used[-10:]}. "
-            f'Return ONLY valid JSON: {{"title": "catchy Hindi title", '
-            f'"lines": [["Hindi Devanagari singable line", "short 3D Pixar scene description in English"], ...]}}'
+            f'Return ONLY valid JSON: {{"title": "catchy viral English title", '
+            f'"lines": [["short catchy English singable line", "short 3D Pixar scene description in English"], ...]}}'
         )
         for m in ("gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"):
             try:
@@ -128,7 +128,7 @@ def build_zephyr_voice(lines, out_wav):
     if not LLM_KEY:
         return None
     try:
-        script_txt = "Cheerfully and rhythmically perform this Hindi song with lively expression: " + " ... ".join([x[0] for x in lines])
+        script_txt = "Cheerfully, warmly, and rhythmically perform this upbeat English story-song with lively expression: " + " ... ".join([x[0] for x in lines])
         url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key={LLM_KEY}"
         payload = {
             "contents": [{"parts": [{"text": script_txt}]}],
@@ -157,7 +157,7 @@ def build_zephyr_voice(lines, out_wav):
 async def build_tts(lines, out_wav):
     import edge_tts
     tts_mp3 = os.path.join(WORK_DIR, "tts.mp3")
-    await edge_tts.Communicate(" ... ".join([x[0] for x in lines]), voice="hi-IN-SwaraNeural", pitch="+0Hz", rate="+0%").save(tts_mp3)
+    await edge_tts.Communicate(" ... ".join([x[0] for x in lines]), voice="en-US-AvaMultilingualNeural", pitch="+0Hz", rate="+0%").save(tts_mp3)
     dur = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", tts_mp3]).decode())
     mel = os.path.join(WORK_DIR, "mel.wav")
     synth_melody(mel, dur + 1.5)
@@ -258,7 +258,7 @@ def fetch_clip(query, i, dur):
 def write_ass(lines, dur, path):
     mv = 480 if FORMAT == "short" else 85
     fs = 56 if FORMAT == "short" else 50
-    hdr = f"[Script Info]\nScriptType: v4.00+\nPlayResX: {W}\nPlayResY: {H}\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Main,Noto Sans Devanagari,{fs},&H003CE6FF,&H00FFFFFF,&H00000000,&H99000000,-1,0,0,0,100,100,0,0,1,5,2,2,45,45,{mv},1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+    hdr = f"[Script Info]\nScriptType: v4.00+\nPlayResX: {W}\nPlayResY: {H}\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Main,DejaVu Sans,{fs},&H003CE6FF,&H00FFFFFF,&H00000000,&H99000000,-1,0,0,0,100,100,0,0,1,5,2,2,45,45,{mv},1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     fmt = lambda s: f"{int(s//3600)}:{int((s%3600)//60):02d}:{s%60:05.2f}"
     step = dur / len(lines)
     ev = [f"Dialogue: 0,{fmt(i*step)},{fmt((i+1)*step)},Main,,0,0,0,,{l[0]}" for i, l in enumerate(lines)]
@@ -282,8 +282,8 @@ def main():
     write_ass(lines, dur, ass)
     subprocess.run(["ffmpeg", "-y", "-i", raw, "-i", wav, "-vf", f"ass={ass}", "-map", "0:v:0", "-map", "1:a:0", "-c:v", "libx264", "-preset", "fast", "-crf", "17", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest", OUT_VIDEO], check=True)
     subprocess.run(["ffmpeg", "-y", "-ss", "2", "-i", OUT_VIDEO, "-vframes", "1", "-vf", "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,eq=contrast=1.08:saturation=1.18", "-q:v", "2", OUT_THUMB], check=True)
-    desc = f"✨🎬 {plan['title']} 🎧🎵\n\n🌟 बोल:\n{ltxt}\n\n🌈 3D Animated Hindi Music & Storytelling 🚀🔥\n#3DAnimation #HindiSong #MusicVideo #AnimatedStory"
-    json.dump({"title": f"{plan['title']} {'#shorts' if FORMAT=='short' else ''}".strip()[:100], "description": desc, "tags": ["3d animation", "hindi song", "music video", "animated story"], "is_short": FORMAT == "short"}, open(OUT_META, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    desc = f"✨🎬 {plan['title']} 🎧🎵\n\n🌟 Lyrics:\n{ltxt}\n\n🌈 3D Animated English Music & Storytelling 🚀🔥\n#3DAnimation #AnimatedStory #PixarStyle #MusicVideo #Shorts"
+    json.dump({"title": f"{plan['title']} {'#shorts' if FORMAT=='short' else ''}".strip()[:100], "description": desc, "tags": ["3d animation", "english song", "music video", "animated story"], "is_short": FORMAT == "short"}, open(OUT_META, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
 if __name__ == "__main__":
     main()

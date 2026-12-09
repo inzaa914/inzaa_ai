@@ -14,7 +14,7 @@ jobs:
           python-version: '3.11'
       - run: pip install google-api-python-client google-auth edge-tts gradio_client pillow numpy requests
       - env:
-          LANG_MODE: "hi"
+          LANG_MODE: "en"
           VOICE_GENDER: "female"
           FORMAT_MODE: "long"
           PIXABAY_KEY: ${{ secrets.PIXABAY_KEY }}
