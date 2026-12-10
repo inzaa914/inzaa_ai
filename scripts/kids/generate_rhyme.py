@@ -14,22 +14,53 @@ OUT_VIDEO, OUT_THUMB, OUT_META = "output_video.mp4", "output_thumb.jpg", "video_
 W, H = (1080, 1920) if FORMAT == "short" else (1920, 1080)
 FPS = 24
 
-THEMES = [
-    "Funny Puppy Playing Guitar in a Sunny Park", "Tiny Astronaut Cat Exploring Colorful Planets",
-    "Clumsy Baby Elephant & Bunny Bakery Adventure", "Brave Little Duckling Surfing Rain Puddles",
-    "Jungle Animal Band Jamming Together", "Friendly Robot Learning to Dance in a Garden",
-    "Magical Midnight Fireflies & Treehouse Party", "Happy Bear Cooking Pancakes in the Woods",
+SHORT_THEMES = [
+    "Stoic Wisdom on Letting Go of What You Cannot Control",
+    "Dark Psychology Truths About Silent Strength",
+    "Life-Changing Rules for Self-Respect and Inner Peace",
+    "Why Disciplined Minds Never Announce Their Next Move",
+    "Deep Truths About Time, Focus, and Real Loyalty",
+    "Emotional Mastery: How Calm People Win Every Room",
 ]
 
-FALLBACK = {
-    "title": "बाग में मस्ती और संगीत | 3D Hindi Musical Story",
+LONG_THEMES = [
+    "The Psychology of Why Humans Sabotage Their Own Success",
+    "The Mysterious Voynich Manuscript Nobody Can Decode",
+    "How Ancient Stoics Built Unbreakable Mental Strength",
+    "The Hidden Science of How Sleep Rewires Your Brain",
+    "Deep Ocean Mysteries: What Lives Below 10,000 Meters",
+    "Why Time Feels Faster as You Get Older: Brain Science",
+    "The Lost City of Petra and Its Forgotten Engineers",
+    "The Untold Story Behind Nikola Tesla's Boldest Ideas",
+]
+
+FALLBACK_SHORT = {
+    "title": "5 Silent Rules That Change Your Life Forever",
     "lines": [
-        ("धूप खिली है नीला अंबर, गाओ मिलकर प्यारा गाना,", "happy boy playing guitar in sunny green garden with cute puppy and elephant"),
-        ("पेड़ की छांव में नाचे हाथी, खरगोश बजाए ताल सुहाना!", "cute baby elephant and white bunny clapping in sunny park"),
-        ("तितली रानी उड़ती आई, फूलों पर मुस्कान सजाई,", "colorful butterflies and smiling children with flowers in garden"),
-        ("प्यारा पिल्ला दुम हिलाए, सुनकर धुन सब झूमते जाएं!", "cute puppy wagging tail next to smiling children"),
-        ("नीले अंबर तले सब खेलें, खुशियों के रंग संग में ले लें,", "children raising hands joyfully in green park under blue sky"),
-        ("हर दिन लाए नई कहानी, जीवन की ये रीत सुहानी!", "group of cute cartoon children and animals singing together"),
+        ("Never explain your goals to people who only watch your delays.", "lone silhouette standing on misty mountain peak at golden hour, cinematic moody lighting"),
+        ("Peace begins the moment you stop arguing with someone committed to misunderstanding you.", "calm dark ocean waves under silver moonlight, dramatic atmospheric photography"),
+        ("Discipline is choosing what you want most over what you want right now.", "focused person walking alone in rain-slicked neon city street at night"),
+        ("When you protect your energy, you stop losing battles that never mattered.", "ancient stone library bathed in warm golden sunbeams, dust motes in air"),
+        ("Grow in silence, and let your consistency make all the noise.", "dramatic desert canyon at sunrise with glowing amber sky"),
+        ("The strongest mind is the one that stays gentle even after hard storms.", "minimalist dark portrait of a calm thinker beside glowing window light"),
+    ],
+}
+
+FALLBACK_LONG = {
+    "title": "Why Time Feels Faster as You Get Older | Brain Documentary",
+    "lines": [
+        ("Have you ever noticed how a single childhood summer felt endless, yet an entire adult year vanishes in a blink?", "vintage hourglass glowing with golden sand in dark atmospheric studio"),
+        ("Neuroscientists say this isn't just nostalgia—it is a real illusion built by how your brain records memory.", "glowing blue human brain neural pathways in deep space dark background"),
+        ("When you are young, almost every experience is brand new, forcing your brain to capture dense, detailed snapshots.", "childhood bicycle on sunlit empty countryside road, warm cinematic film grain"),
+        ("New sights, new sounds, and unfamiliar places stretch your perception of time because your mind works overtime.", "bustling glowing city skyline at twilight from high aerial angle"),
+        ("As you grow older, daily routines take over—same commute, same desk, same scrolling, same familiar walls.", "dimly lit modern office desk with warm lamp light at midnight"),
+        ("Because your brain already knows the pattern, it stops recording fresh frames and compresses the hours together.", "abstract spiral clock melting into soft dark mist, cinematic surreal art"),
+        ("Psychologists call this the Holiday Paradox: routine weeks fly by while in motion, yet look tiny in hindsight.", "train speeding through snowy pine forest at dusk, motion blur"),
+        ("Meanwhile, a three-day trip to a new country feels longer in memory than an entire month at home.", "traveler looking out over dramatic mountain valley and clouds"),
+        ("Even our internal biological clock slows slightly with age, making external minutes appear to race ahead.", "macro close-up of antique brass pocket watch gears turning"),
+        ("The good news is you can hack this clock back—simply by breaking autopilot and seeking novelty.", "person opening wooden door into bright sunlit forest trail"),
+        ("Learn an unfamiliar skill, take a different route, or travel somewhere your brain cannot predict.", "winding coastal cliff road overlooking deep turquoise ocean"),
+        ("Every new memory you force your brain to write literally expands how long your life feels.", "starry night milky way over quiet glowing lake reflection"),
     ],
 }
 
@@ -44,41 +75,50 @@ def save_history(t):
     json.dump(h[-40:], open(HIST_FILE, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
 def get_rhyme_plan():
-    n = 6 if FORMAT == "short" else 14
     used = load_history()
-    theme = random.choice([t for t in THEMES if t not in used[-10:]] or THEMES)
-    if LLM_KEY:
+    if FORMAT == "short":
+        pool = SHORT_THEMES
+        theme = random.choice([t for t in pool if t not in used[-10:]] or pool)
         prompt = (
-            f"Write a brand-new, viral, super catchy English rhythmic story-song for global US/Europe audience about '{theme}' "
-            f"with exactly {n} short singable lines. Do NOT include words like Kids/Nursery/Bachon. Avoid: {used[-10:]}. "
-            f'Return ONLY valid JSON: {{"title": "catchy viral English title", '
-            f'"lines": [["short catchy English singable line", "short 3D Pixar scene description in English"], ...]}}'
+            f"Write a viral, deep, thought-provoking English Quotes Short for a global US/Europe audience on '{theme}'. "
+            f"Write exactly 6 punchy, memorable quote lines (10-16 words each). Avoid: {used[-10:]}. "
+            f'Return ONLY valid JSON: {{"title": "catchy viral English title (max 65 chars)", '
+            f'"lines": [["quote line", "dramatic cinematic visual scene description in English, no text"], ...]}}'
         )
+    else:
+        pool = LONG_THEMES
+        theme = random.choice([t for t in pool if t not in used[-10:]] or pool)
+        prompt = (
+            f"Write an engaging, high-retention English mini-documentary script for a global US/Europe audience about '{theme}'. "
+            f"Write 14 clear, dramatic documentary narration segments (18-28 words each) with a strong hook, surprising facts, and memorable ending. "
+            f"Avoid: {used[-10:]}. "
+            f'Return ONLY valid JSON: {{"title": "intriguing documentary YouTube title (max 70 chars)", '
+            f'"lines": [["narration segment", "cinematic documentary visual scene description in English, no text"], ...]}}'
+        )
+    if LLM_KEY:
         for m in ("gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"):
             try:
                 r = requests.post(
                     f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent",
                     params={"key": LLM_KEY},
                     json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"responseMimeType": "application/json"}},
-                    timeout=35,
+                    timeout=40,
                 )
                 if r.status_code == 200:
                     d = json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
-                    if len(d.get("lines", [])) >= 4:
-                        print(f"Hindi rhyme via {m}: {d['title']}")
+                    if len(d.get("lines", [])) >= 5:
+                        print(f"{FORMAT.upper()} script via {m}: {d['title']}")
                         return d
             except Exception as e:
                 print(f"Model {m} err:", e)
-    lines = list(FALLBACK["lines"])
-    if FORMAT == "long":
-        lines = lines + lines[:4] + lines[-2:]
-    return {"title": FALLBACK["title"], "lines": lines}
+    return FALLBACK_SHORT if FORMAT == "short" else FALLBACK_LONG
+
 
 def synth_melody(path, dur):
     cc0_tracks = [
-        "https://freepd.com/music/Happy%20Whistling%20Ukulele.mp3",
-        "https://freepd.com/music/Carefree%20Melody.mp3",
-        "https://freepd.com/music/Sunny%20Day.mp3",
+        "https://freepd.com/music/Inspirational%20Outlook.mp3",
+        "https://freepd.com/music/Deep%20Haze.mp3",
+        "https://freepd.com/music/Study%20And%20Relax.mp3",
     ]
     for url in random.sample(cc0_tracks, len(cc0_tracks)):
         try:
@@ -128,41 +168,47 @@ def build_zephyr_voice(lines, out_wav):
     if not LLM_KEY:
         return None
     try:
-        script_txt = "Cheerfully, warmly, and rhythmically perform this upbeat English story-song with lively expression: " + " ... ".join([x[0] for x in lines])
+        tone = (
+            "Speak in a calm, deep, warm, natural male human voice with confident dramatic pauses for these inspiring quotes: "
+            if FORMAT == "short" else
+            "Narrate in an engaging, clear, authoritative yet warm male documentary human voice with natural pacing: "
+        )
+        script_txt = tone + " ... ".join([x[0] for x in lines])
         url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key={LLM_KEY}"
         payload = {
             "contents": [{"parts": [{"text": script_txt}]}],
             "generationConfig": {
                 "responseModalities": ["AUDIO"],
-                "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Zephyr"}}}
+                "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Charon"}}}
             }
         }
-        r = requests.post(url, json=payload, timeout=60).json()
+        r = requests.post(url, json=payload, timeout=75).json()
         b64 = r["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
         pcm = base64.b64decode(b64)
-        v_wav = os.path.join(WORK_DIR, "zephyr.wav")
+        v_wav = os.path.join(WORK_DIR, "male_voice.wav")
         with wave.open(v_wav, "w") as wf:
             wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(24000)
             wf.writeframes(pcm)
         dur = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", v_wav]).decode())
         mel = os.path.join(WORK_DIR, "mel_z.wav")
         synth_melody(mel, dur + 1.5)
-        subprocess.run(["ffmpeg", "-y", "-i", v_wav, "-i", mel, "-filter_complex", "[0:a]volume=1.20[v];[1:a]volume=0.35[m];[v][m]amix=inputs=2:duration=longest", out_wav], check=True)
-        print("Zephyr Voice 1 OK, dur:", dur)
+        subprocess.run(["ffmpeg", "-y", "-i", v_wav, "-i", mel, "-filter_complex", "[0:a]volume=1.25[v];[1:a]volume=0.18[m];[v][m]amix=inputs=2:duration=longest", out_wav], check=True)
+        print("Male Voice (Charon) OK, dur:", dur)
         return dur + 1.0
     except Exception as e:
-        print("Zephyr TTS fallback:", e)
+        print("Male TTS fallback:", e)
         return None
 
 async def build_tts(lines, out_wav):
     import edge_tts
     tts_mp3 = os.path.join(WORK_DIR, "tts.mp3")
-    await edge_tts.Communicate(" ... ".join([x[0] for x in lines]), voice="en-US-AvaMultilingualNeural", pitch="+0Hz", rate="+0%").save(tts_mp3)
+    await edge_tts.Communicate(" ... ".join([x[0] for x in lines]), voice="en-US-AndrewMultilingualNeural", pitch="-2Hz", rate="-3%").save(tts_mp3)
     dur = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", tts_mp3]).decode())
     mel = os.path.join(WORK_DIR, "mel.wav")
     synth_melody(mel, dur + 1.5)
-    subprocess.run(["ffmpeg", "-y", "-i", tts_mp3, "-i", mel, "-filter_complex", "[0:a]volume=1.15[v];[1:a]volume=0.35[m];[v][m]amix=inputs=2:duration=longest", out_wav], check=True)
+    subprocess.run(["ffmpeg", "-y", "-i", tts_mp3, "-i", mel, "-filter_complex", "[0:a]volume=1.20[v];[1:a]volume=0.18[m];[v][m]amix=inputs=2:duration=longest", out_wav], check=True)
     return dur + 1.0
+
 
 def draw_cartoon_scene(path, seed):
     im = Image.new("RGB", (W, H), (80, 175, 250))
@@ -241,7 +287,7 @@ def try_image_to_video(img_path, out_vid, dur):
                 if ("image" in pl or "img" in pl) and "video" not in pl:
                     kwargs[pname] = handle_file(img_path)
                 elif pl == "prompt":
-                    kwargs[pname] = "cute 3D Pixar character smiling, clapping, gentle lively cartoon animation"
+                    kwargs[pname] = "subtle cinematic atmospheric motion, gentle camera drift, dramatic lighting, smooth realistic animation"
                 elif "height" in pl:
                     kwargs[pname] = 896
                 elif "width" in pl:
@@ -285,7 +331,7 @@ def try_image_to_video(img_path, out_vid, dur):
                 if "image" in pl and "video" not in pl:
                     kwargs[pname] = handle_file(img_path)
                 elif pl == "prompt":
-                    kwargs[pname] = "cute 3D Pixar character smiling, clapping, gentle lively cartoon animation"
+                    kwargs[pname] = "subtle cinematic atmospheric motion, gentle camera drift, dramatic lighting, smooth realistic animation"
                 elif "duration" in pl:
                     kwargs[pname] = min(3.0, max(1.5, float(dur)))
                 elif param.get("parameter_has_default"):
@@ -334,9 +380,9 @@ def fetch_clip(query, i, dur):
     img = os.path.join(WORK_DIR, f"im_{i}.jpg")
     pw, ph = (768, 1344) if FORMAT == "short" else (1344, 768)
     style_prompt = (
-        f"Exact 3D Pixar Cocomelon style render, ultra bright sunny green garden with colorful flowers and wooden cottage, "
-        f"cute big-eyed smiling children playing, clapping, singing with guitar, and adorable baby elephant, white bunny, and puppy, "
-        f"{query}, glossy 3D animation look, vibrant saturated colors, sharp focus, no text"
+        f"Cinematic atmospheric dark-gold aesthetic, dramatic volumetric lighting, {query}, hyper-detailed editorial photography look, moody depth of field, no text"
+        if FORMAT == "short" else
+        f"Cinematic documentary visual scene, dramatic film lighting, rich atmospheric depth, {query}, ultra-detailed realistic editorial illustration, no text"
     )
     got_img = fetch_flux_3d(style_prompt, img, pw, ph)
     if not got_img:
@@ -445,8 +491,22 @@ def main():
     write_ass(lines, dur, ass)
     subprocess.run(["ffmpeg", "-y", "-i", raw, "-i", wav, "-vf", f"ass={ass}", "-map", "0:v:0", "-map", "1:a:0", "-c:v", "libx264", "-preset", "fast", "-crf", "17", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest", OUT_VIDEO], check=True)
     subprocess.run(["ffmpeg", "-y", "-ss", "2", "-i", raw, "-vframes", "1", "-vf", "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,eq=contrast=1.08:saturation=1.18", "-q:v", "2", OUT_THUMB], check=True)
-    desc = f"✨🎬 {plan['title']} 🎧🎵\n\n🌟 Lyrics:\n{ltxt}\n\n🌈 3D Animated English Music & Storytelling 🚀🔥\n#3DAnimation #AnimatedStory #PixarStyle #MusicVideo #Shorts"
-    json.dump({"title": f"{plan['title']} {'#shorts' if FORMAT=='short' else ''}".strip()[:100], "description": desc, "tags": ["3d animation", "english song", "music video", "animated story"], "is_short": FORMAT == "short"}, open(OUT_META, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    if FORMAT == "short":
+        desc = f"✨ {plan['title']}
+
+{ltxt}
+
+#Quotes #Motivation #Psychology #Mindset #DailyWisdom #Shorts"
+        tags = ["quotes", "motivation", "psychology facts", "mindset", "daily wisdom", "shorts"]
+    else:
+        desc = f"🎬 {plan['title']}
+
+Full Story & Script:
+{ltxt}
+
+#Documentary #Facts #Psychology #History #Science #DeepDive"
+        tags = ["documentary", "mini documentary", "facts", "psychology", "science", "mystery"]
+    json.dump({"title": f"{plan['title']} {'#shorts' if FORMAT=='short' else ''}".strip()[:100], "description": desc, "tags": tags, "category_id": "27", "is_short": FORMAT == "short"}, open(OUT_META, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
 if __name__ == "__main__":
     main()

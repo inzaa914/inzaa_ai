@@ -16,7 +16,7 @@ def main():
     )
     yt = build("youtube", "v3", credentials=creds)
     body = {
-        "snippet": {"title": meta["title"], "description": meta["description"], "tags": meta["tags"], "categoryId": "10"},
+        "snippet": {"title": meta["title"], "description": meta["description"], "tags": meta["tags"], "categoryId": meta.get("category_id", "27")},
         "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False},
     }
     resp = yt.videos().insert(part="snippet,status", body=body, media_body=MediaFileUpload("output_video.mp4", chunksize=-1, resumable=True)).execute()
